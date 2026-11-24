@@ -13,6 +13,28 @@ verify:
   - "会话相对一次性提速 ≥50%（实测 93.4%）"
   - "5+5+5 个子代理并行验证发现的问题全部修复并回归通过"
 versions:
+  - version: "1.0.5"
+    type: minor
+    theme: 120 轮真实 MATLAB 复杂仿真与交叉验证
+    status: done
+    notes: "新增 real-120-sim-check.mjs；12 类复杂仿真各 10 轮，共 120/120 通过；修正热方程零边界、波动方程能量/边界判据、FIR 80 Hz 衰减度量等问题；6 个子代理交叉验证全部通过。"
+    tasks:
+      - id: MP-105-1
+        title: "新增 120 轮真实 MATLAB 仿真与绘图验证"
+        done: true
+      - id: MP-105-2
+        title: "修正 Lorenz、热方程、波动方程与 FIR 测试判据"
+        done: true
+      - id: MP-105-3
+        title: "6 个子代理交叉验证指标、数值、独立样本、产物、稳定性与复现性"
+        done: true
+    acceptance:
+      - "120/120 轮真实 MATLAB 仿真与绘图通过，12 类各 10 轮"
+      - "6 个子代理交叉验证全部通过"
+      - "会话唯一 PID，测试结束后 queue/results/sidecar 均为 0"
+    risks:
+      - "仿真与性能数字依赖当前 Windows 主机和 MATLAB R2026a Update 5"
+      - "本轮修正测试仿真模型与判据，不宣称改变插件绘图或会话协议"
   - version: "1.0.4"
     type: minor
     theme: 真机性能轮询与 MCP 出图验收

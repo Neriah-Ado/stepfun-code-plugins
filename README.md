@@ -88,6 +88,9 @@ node server/real-110-check.mjs
 
 # 13) V1.0.4 MCP 真机出图与 figure_read 读回校验
 node server/real-mcp-check.mjs
+
+# 14) V1.0.5 真实 MATLAB 120 轮复杂仿真与绘图（12 类 × 10 轮）
+node server/real-120-sim-check.mjs
 ```
 
 产物写入 `figures/`（脚本在 `figures/.scripts/`，会话 spool 在 `figures/.session/`）。
@@ -164,6 +167,7 @@ step-matlab-plot/
 │   ├── visual-check.mjs     # V1.0.3 修复视觉验证
 │   ├── real-110-check.mjs   # V1.0.4 真机 110 轮性能轮询
 │   ├── real-mcp-check.mjs   # V1.0.4 MCP 真机出图与读回校验
+│   ├── real-120-sim-check.mjs # V1.0.5 真实 MATLAB 120 轮复杂仿真
 │   ├── mem-slope-check.mjs   # daemon 内存卫生验证
 │   └── exit-cleanup-check.mjs # server 退出清理验证
 ├── docs/
@@ -185,6 +189,8 @@ MIT（见 [LICENSE](LICENSE)）。设计参考了 MathWorks 官方开源项目�
   - V1.0.4 完成 110/110 轮真实绘图与性能轮询，16 类图形全覆盖；热路径 p50 2.041 s、p95 2.476 s，全程复用 1 个会话 PID；
   - 4 个子代理分别复核指标、独立实机样本、稳定性/清理和产物完整性，全部通过；
   - MCP 端到端出图与 `matlab_figure_read` 验收 11/11 通过，PNG 960×600，读回字节数与 SHA-256 与文件一致，视觉检查正确；
+  - V1.0.5 完成 120/120 轮真实 MATLAB 复杂仿真与绘图，12 类仿真各 10 轮；仿真 p50 313.31 ms、绘图 p50 1840.36 ms；
+  - 6 个子代理分别交叉验证指标、数值正确性、独立实机样本、产物完整性、稳定性与可复现性，全部通过；
   - 会话模式连续 3 图 4.1 s vs 一次性模式 61.5 s，**提速 93.4%**；
   - `matlab_env` 返回 116 个工具箱；`data.csv` 入口真机验证通过。
 

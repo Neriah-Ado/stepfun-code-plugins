@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * V1.0.4 真实 MCP 端到端验收。
+ * 真实 MCP 端到端验收。
  * 通过插件工具调用本地 MATLAB 出图，并用 matlab_figure_read 读回校验。
  */
 import { spawn } from 'node:child_process';
@@ -11,6 +11,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SERVER = join(dirname(fileURLToPath(import.meta.url)), 'index.mjs');
+const EXPECTED_VERSION = process.env.AUDIT_EXPECT_VERSION || JSON.parse(readFileSync(new URL('../step.plugin.json', import.meta.url), 'utf8')).version;
 const rawOut = process.env.AUDIT_OUT?.trim();
 if (rawOut && !isAbsolute(rawOut)) throw new Error('AUDIT_OUT 必须是绝对路径');
 const OUT = rawOut ? resolve(rawOut) : join(tmpdir(), `mp-v104-mcp-${process.pid}`);
@@ -72,7 +73,7 @@ let readImage = null;
 let fileBuf = null;
 try {
   const init = await rpc('initialize', {});
-  check('initialize 返回 V1.0.4', init.result?.serverInfo?.version === '1.0.4', JSON.stringify(init.result?.serverInfo ?? {}));
+  check(`initialize 返回 V${EXPECTED_VERSION}`, init.result?.serverInfo?.version === EXPECTED_VERSION, JSON.stringify(init.result?.serverInfo ?? {}));
 
   const envRpc = await rpc('tools/call', { name: 'matlab_env', arguments: { timeoutMs: 180000 } });
   const envJson = JSON.parse(envRpc.result.content[0].text);
@@ -130,7 +131,7 @@ const summary = {
   schema: 'stepcode-v104-real-mcp-v1',
   at: new Date().toISOString(),
   outDir: OUT,
-  serverVersion: '1.0.4',
+  serverVersion: EXPECTED_VERSION,
   checks,
   passed: checks.length - failed.length,
   total: checks.length,

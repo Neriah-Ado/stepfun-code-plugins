@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * step-matlab-plot MCP server v1.0.3（stdio JSON-RPC，零依赖；协议与 @modelcontextprotocol/sdk 兼容）。
+ * step-matlab-plot MCP server v1.0.4（stdio JSON-RPC，零依赖；协议与 @modelcontextprotocol/sdk 兼容）。
  * 工具：matlab_env / matlab_plot_types / matlab_plot / matlab_plot_many / matlab_run / matlab_figure_ls / matlab_figure_read。
  * 安全：matlab_run 默认 dry-run，confirm=true 才执行（G3）；图表名/路径白名单（C-05）；
  *       长输出尾截断（C5）；MATLAB 缺失给安装指引。

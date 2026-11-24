@@ -13,6 +13,28 @@ verify:
   - "会话相对一次性提速 ≥50%（实测 93.4%）"
   - "5+5+5 个子代理并行验证发现的问题全部修复并回归通过"
 versions:
+  - version: "1.0.4"
+    type: minor
+    theme: 真机性能轮询与 MCP 出图验收
+    status: done
+    notes: "新增 real-110-check.mjs 与 real-mcp-check.mjs；MATLAB R2026a Update 5 下完成 110/110 轮真实绘图与性能轮询，16 类图形全覆盖，4 个子代理交叉验证全部通过；MCP 真实出图与读回验收 11/11 通过。"
+    tasks:
+      - id: MP-104-1
+        title: "新增 110 轮真实 MATLAB 性能轮询脚本"
+        done: true
+      - id: MP-104-2
+        title: "4 个子代理交叉验证指标、独立实机样本、稳定性与产物"
+        done: true
+      - id: MP-104-3
+        title: "新增 MCP 真实 MATLAB 出图与 figure_read 校验"
+        done: true
+    acceptance:
+      - "110/110 轮真实 MATLAB 绘图通过，16 类图形全覆盖"
+      - "4 个子代理交叉验证全部通过"
+      - "MCP 真机出图、PNG 尺寸、读回字节数与 SHA-256 校验 11/11 通过"
+    risks:
+      - "性能数字依赖当前 Windows 主机与 MATLAB R2026a Update 5，未作为跨平台 SLA"
+      - "本轮未执行长期 soak，也不宣称修复既往审计报告中的 P0/P1 项"
   - version: "1.0.3"
     type: minor
     theme: 数据保真与会话稳健性

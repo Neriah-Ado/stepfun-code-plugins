@@ -2,6 +2,33 @@
 
 本插件遵循语义化版本。所有破坏性变更在 major 中说明。
 
+## [1.0.4] - 2026-11-25
+
+> 110 轮真实 MATLAB 性能轮询 + 4 个子代理交叉验证 + MCP 真机出图验收版。
+
+### Added
+
+- `server/real-110-check.mjs`：持久会话下轮转 16 类图形，逐轮记录绘图耗时、daemon PID、心跳年龄、RESULT、输出字节数、PNG 魔数与尺寸，并输出 JSONL 与汇总 JSON。
+- `server/real-mcp-check.mjs`：通过 MCP `matlab_env`、`matlab_plot`、`matlab_figure_ls`、`matlab_figure_read` 端到端调用本地 MATLAB，校验读回字节数与 SHA-256。
+
+### Fixed
+
+- `AUDIT_POLL_MS=0` 现在表示零轮询间隔，不再因 `Number(0) || 20` 回落为 20 ms。
+
+### Verification
+
+- MATLAB R2026a Update 5，116 个工具箱；本地 `D:/Matlab/bin/matlab.exe` 正常调用。
+- 110 轮真实绘图：**110/110 通过**；16 类图形全覆盖；唯一 daemon PID，110 轮均为 session 模式。
+- 冷启动首图 8.432 s；热路径 p50 2.041 s、p95 2.476 s；最大心跳年龄 1.046 s。
+- 4 个子代理交叉验证：指标复核、独立 16 轮真机样本、稳定性与清理、110 个 PNG 完整性，全部通过。
+- MCP 真机验收：**11/11 通过**；输出 960×600 PNG，`matlab_figure_read` 读回字节数和 SHA-256 与文件一致，视觉检查正确。
+- 单元测试 68/68、fake 冒烟 17/17 通过；测试结束后 queue/results/sidecar 均为 0，无对应存活进程。
+
+### Scope
+
+- 本版本新增验证与发布元数据，不改变绘图或会话协议。
+- 性能数字依赖当前 Windows 主机与 MATLAB 版本，未作为跨平台 SLA；本轮未执行长期 soak，也不宣称修复既往审计报告中的 P0/P1 项。
+
 ## [1.0.3] - 2026-11-17
 
 > 92 个真机测试循环（稳定性/安全性/结果准确性）+ 9 个子代理三轮交叉验证后的问题修复版。

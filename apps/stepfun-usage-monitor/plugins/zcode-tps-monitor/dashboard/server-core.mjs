@@ -375,6 +375,11 @@ export function createDashboardServer(opts = {}) {
       sendJson(res, 403, { error: "仅接受本机同源请求" });
       return;
     }
+    // SSE 端点只接受 GET；先于通用 POST JSON 校验返回 405，避免被误判为 415。
+    if (req.url.startsWith("/api/events") && req.method !== "GET") {
+      sendJson(res, 405, { error: "仅支持 GET" });
+      return;
+    }
     // B-01:POST 只收 JSON(CORS 简单请求带不了这个 Content-Type)
     if (req.method === "POST" && !isJsonContentType(req.headers["content-type"])) {
       sendJson(res, 415, { error: "POST 仅接受 Content-Type: application/json" });

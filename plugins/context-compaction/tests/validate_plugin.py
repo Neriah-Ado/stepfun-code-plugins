@@ -17,7 +17,7 @@ errors = []
 ok = []
 
 # 1. step.plugin.json
-manifest_path = root / "plugins" / "context-compaction" / "step.plugin.json"
+manifest_path = root / "step.plugin.json"
 try:
     m = json.loads(manifest_path.read_text(encoding="utf-8"))
 except (json.JSONDecodeError, FileNotFoundError) as e:
@@ -74,7 +74,7 @@ except json.JSONDecodeError as e:
     errors.append(f"marketplace JSON 无效: {e}")
 
 # 3. SKILL.md
-skill_md = root / "plugins" / "context-compaction" / "skills" / "context-compaction" / "SKILL.md"
+skill_md = root / "skills" / "context-compaction" / "SKILL.md"
 text = skill_md.read_text(encoding="utf-8")
 mm = re.match(r"^---\n(.*?)\n---\n", text, re.S)
 if not mm:
@@ -106,7 +106,7 @@ else:
             errors.append(f"技能缺少附随文件 {rel}")
 
 # 4. commands
-if not (root / "plugins" / "context-compaction" / "commands" / "compact.md").is_file():
+if not (root / "commands" / "compact.md").is_file():
     errors.append("缺少 commands/compact.md")
 else:
     ok.append("commands/compact.md OK")

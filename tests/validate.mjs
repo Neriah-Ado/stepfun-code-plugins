@@ -97,12 +97,13 @@ const GIT_BIN = process.env.GIT_BIN || 'git';
 if (existsSync(join(ROOT, '.git'))) {
   const probe = spawnSync(GIT_BIN, ['--version'], { cwd: ROOT });
   if (probe.status === 0) {
-    const log = execFileSync(GIT_BIN, ['log', '--pretty=%s'], { cwd: ROOT, encoding: 'utf8' });
+    // monorepo 只校验第一父链：subtree 导入的源仓库历史保留在原仓库/子目录中，
+    // 不要求第三方历史重写为本仓库的 Conventional Commits 风格。
+    const log = execFileSync(GIT_BIN, ['log', '--first-parent', '--pretty=%s'], { cwd: ROOT, encoding: 'utf8' });
     const subjects = log.split('\n').filter(Boolean);
     for (const s of subjects) {
-      // GitHub 生成的 merge commit（PR 检出时的临时 "Merge <sha> into <sha>"、
-      // Update branch 的 "Merge branch ..."）不是人工提交，豁免 Conventional Commits 校验
-      if (s.startsWith('Merge ')) continue;
+      // GitHub 生成的 merge commit 与 git subtree 合并提交不是人工业务提交，豁免校验
+      if (s.startsWith('Merge ') || s.startsWith('merge:')) continue;
       check(checkMessage(s), `git 历史 message 合法「${s}」`);
     }
   } else {

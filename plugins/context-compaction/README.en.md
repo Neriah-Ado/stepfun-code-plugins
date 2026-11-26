@@ -4,7 +4,7 @@
 
 ## Overview
 
-A context auto-compaction plugin built for **Step Code** (StepFun's terminal AI agent): long sessions produce a structured context snapshot plus mechanically compacted material, so a fresh session can resume with one sentence. Repository `step-code-context-compaction`, plugin `context-compaction`, marketplace `compaction-marketplace`. The plugin layout follows the [stepfun-usage-monitor](https://github.com/Neriah-Ado/stepfun-usage-monitor) (ZCode plugin) approach and is adapted to the Step Code plugin mechanism.
+A context auto-compaction plugin built for **Step Code** (StepFun's terminal AI agent): long sessions produce a structured context snapshot plus mechanically compacted material, so a fresh session can resume with one sentence. This plugin is part of the [stepfun-code-plugins](https://github.com/Neriah-Ado/stepfun-code-plugins) monorepo; plugin id `context-compaction`. The plugin layout follows the [stepfun-usage-monitor](https://github.com/Neriah-Ado/stepfun-code-plugins/tree/main/apps/stepfun-usage-monitor) approach and is adapted to the Step Code plugin mechanism.
 
 - **Automatic triggering** —— when context nears 70% of the current StepFun model window, tool outputs pile up, a context-limit warning appears, or a `/goal` / `/cron` run is about to go unattended; skill metadata is injected every turn and the model decides when to trigger.
 - **Manual triggering** —— the `/compact` slash command, with an optional focus argument.
@@ -21,24 +21,24 @@ A context auto-compaction plugin built for **Step Code** (StepFun's terminal AI 
 4. **Report** —— report the snapshot path, the before/after size comparison and the recovery method.
 5. **Restart and resume** —— the new session reads the snapshot and continues without rereading the old transcript.
 
-See [SKILL.md](plugins/context-compaction/skills/context-compaction/SKILL.md) for trigger conditions, the snapshot template and capability boundaries.
+See [SKILL.md](skills/context-compaction/SKILL.md) for trigger conditions, the snapshot template and capability boundaries.
 
 ## Install
 
 **Option 1 · Add the marketplace (recommended)**
 
-This repo is also a Step Code plugin marketplace (`compaction-marketplace`):
+Use the unified plugin marketplace:
 
 ```text
-/plugin marketplace add Neriah-Ado/step-code-context-compaction
-/plugin install context-compaction@compaction-marketplace
+/plugin marketplace add Neriah-Ado/stepfun-code-plugins
+/plugin install context-compaction
 ```
 
 Reopen the session for the install to take effect.
 
 **Option 2 · Manual install**
 
-Clone the repo and copy the whole `plugins/context-compaction/` directory to:
+Clone the monorepo and copy the whole `plugins/context-compaction/` directory to:
 
 - User level: `~/.stepcode/plugins/context-compaction/`
 - Project level: `<project>/.stepcode/plugins/context-compaction/` (higher priority)
@@ -61,7 +61,7 @@ The output reports the snapshot path, the before/after size comparison and the r
 
 Any one of the following triggers compaction:
 
-1. Context usage reaches 70% of the current StepFun model window — Step Code runs on the StepFun model selected via `/model`; per-model windows are listed in [references/model-context-limits.md](plugins/context-compaction/skills/context-compaction/references/model-context-limits.md). When the model is unconfirmed, apply the conservative rule (assume a 16K window).
+1. Context usage reaches 70% of the current StepFun model window — Step Code runs on the StepFun model selected via `/model`; per-model windows are listed in [references/model-context-limits.md](skills/context-compaction/references/model-context-limits.md). When the model is unconfirmed, apply the conservative rule (assume a 16K window).
 2. Tool outputs pile up over recent turns (repeated large file reads, long logs, multiple failed retries).
 3. The user explicitly asks to compact context / compact the session / save progress / hand off to a new session, or enters `/compact`.
 4. A context-limit or truncation warning appears at runtime.
@@ -93,7 +93,7 @@ This plugin is the Step Code-specific adaptation of the general-purpose [context
 | Model window table | StepFun family, verified 2026-09 | Same table + extension method for other models |
 | Manifest compatibility | `.step-plugin` / `.claude-plugin` dual marketplace | Copy directly into the agent's user-level skills directory |
 
-Maintenance convention: the general-purpose repo is the single source of truth for the shared flow, snapshot template and threshold table. This repo maintains only the Step Code-specific differences (snapshot path, `/compact` command, plugin manifests, capability boundaries) and does not duplicate the full general-purpose documentation.
+Maintenance convention: the general-purpose repo is the single source of truth for the shared flow, snapshot template and threshold table. This plugin maintains only the Step Code-specific differences (snapshot path, `/compact` command, plugin manifests, capability boundaries) and does not duplicate the full general-purpose documentation.
 
 ## Compatibility
 
@@ -102,8 +102,8 @@ The plugin manifests also provide `.claude-plugin` compatibility: Claude Code us
 ## Development and testing
 
 ```bash
-python tests/validate_plugin.py    # manifest/marketplace/SKILL compliance checks
-python plugins/context-compaction/skills/context-compaction/scripts/compress_session.py tests/fixture.jsonl --out /tmp/out.md
+python plugins/context-compaction/tests/validate_plugin.py    # manifest/marketplace/SKILL compliance checks
+python plugins/context-compaction/skills/context-compaction/scripts/compress_session.py plugins/context-compaction/tests/fixture.jsonl --out /tmp/out.md
 ```
 
 ## Version

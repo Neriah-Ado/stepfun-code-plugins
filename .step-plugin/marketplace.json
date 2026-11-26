@@ -18,6 +18,11 @@
       "source": "./plugins/step-context-archive"
     },
     {
+      "name": "context-compaction",
+      "description": "上下文自动压缩：长会话生成结构化快照与机械压缩素材，新会话一句话续接",
+      "source": "./plugins/context-compaction"
+    },
+    {
       "name": "step-token-meter",
       "description": "本地会话/Token 消耗统计：/usage 聚合、成本粗估、HTML 报告，MCP 工具 get_usage；纯本地零网络",
       "source": "./plugins/step-token-meter"
@@ -61,6 +66,11 @@
       "name": "step-cron-recipes",
       "description": "定时任务模板库：6 个场景模板 + init 向导 + 变量系统 + 社区贡献规范",
       "source": "./plugins/step-cron-recipes"
+    },
+    {
+      "name": "step-matlab-plot",
+      "description": "MATLAB 绘图：结构化规格生成 16 类图表，支持批量绘图、持久化会话与视觉读回",
+      "source": "./plugins/step-matlab-plot"
     }
   ]
 }

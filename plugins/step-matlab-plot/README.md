@@ -26,16 +26,23 @@
 
 ## 安装（接入 StepCode）
 
-本仓库是一个 StepCode 插件目录，整体放入插件目录即可被宿主识别：
+推荐通过统一插件市场安装：
+
+```text
+/plugin marketplace add Neriah-Ado/stepfun-code-plugins
+/plugin install step-matlab-plot
+```
+
+也可以克隆 monorepo 后，将 `plugins/step-matlab-plot/` 整个目录复制到用户级插件目录：
 
 ```powershell
 # Windows（用户级插件目录）
-Copy-Item -Recurse step-matlab-plot "$env:USERPROFILE\.stepcode\plugins\"
+Copy-Item -Recurse plugins/step-matlab-plot "$env:USERPROFILE\.stepcode\plugins\step-matlab-plot"
 ```
 
 ```bash
 # macOS / Linux
-cp -r step-matlab-plot ~/.stepcode/plugins/
+cp -r plugins/step-matlab-plot ~/.stepcode/plugins/step-matlab-plot
 ```
 
 `step.plugin.json` 中的 `mcpServers` 会把 `node server/index.mjs` 注册为名为 `step-matlab-plot` 的 MCP server；`commands/` 与 `skills/` 分别注册 `/matlab-plot` 命令与 `matlab-plot` skill。无需 `npm install`（零依赖）。

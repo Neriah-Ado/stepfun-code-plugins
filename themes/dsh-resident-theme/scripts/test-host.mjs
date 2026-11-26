@@ -201,7 +201,13 @@ const ctxClient = {
 const clientSource = readFileSync(join(lib, 'client.js'), 'utf8');
 // The style effect touches document at apply time; stub it for the test.
 const realDocument = globalThis.document;
-globalThis.document = { createElement: () => ({ textContent: '' }), head: { append: () => {} } };
+globalThis.document = {
+  createElement: () => ({ textContent: '', remove: () => {} }),
+  head: { append: () => {} },
+  body: { appendChild: () => {} },
+  addEventListener: () => {},
+  visibilityState: 'visible',
+};
 const loaderStubs = {
   react: reactStub,
   'react/jsx-runtime': jsxRuntimeStub,

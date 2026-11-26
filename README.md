@@ -44,7 +44,13 @@
 
 `plugins/context-compaction` 与 `plugins/step-matlab-plot` 分别从同名独立仓库以 git subtree 完整并入，源仓库保留为归档记录。
 
-子目录应用保持各自的构建与发布流程；GitHub Actions 只识别根目录 `.github/workflows/`，需要 CI 时在根目录以 `paths:` 过滤触发对应子目录。
+子目录应用保持各自的构建与发布流程；GitHub Actions 只识别根目录 `.github/workflows/`。根目录已提供：
+
+- `validate.yml`：插件规范、提交历史与 CHANGELOG 门禁；
+- `apps.yml`：GUI、Token Monitor 与主题的测试；
+- `release-usage-monitor.yml`：推送 `usage-monitor-v*` 标签时构建并发布 Token Monitor 桌面端。
+
+子目录中的历史 workflow 仅作为来源记录，不再由 GitHub Actions 执行。
 
 ## 安装
 

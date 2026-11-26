@@ -1,0 +1,65 @@
+name: Release usage monitor
+
+# monorepo 中的 Token Monitor 独立发布流程。
+# 推送 usage-monitor-v* 标签时构建并发布；也可手动触发只出产物。
+on:
+  push:
+    tags: ["usage-monitor-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/stepfun-usage-monitor
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: node --test
+
+  build:
+    needs: test
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            args: --win nsis portable --x64 --arm64
+          - os: macos-latest
+            args: --mac dmg --x64 --arm64
+          - os: ubuntu-latest
+            args: --linux AppImage --x64 --arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run icons
+      - name: Package desktop app
+        run: npx electron-builder ${{ matrix.args }} ${{ github.event_name == 'workflow_dispatch' && '--publish never' || '--publish always' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: usage-monitor-${{ matrix.os }}
+          path: |
+            apps/stepfun-usage-monitor/dist/*.exe
+            apps/stepfun-usage-monitor/dist/*.dmg
+            apps/stepfun-usage-monitor/dist/*.AppImage
+            apps/stepfun-usage-monitor/dist/*.blockmap
+            apps/stepfun-usage-monitor/dist/latest*.yml
+          if-no-files-found: error

@@ -1,0 +1,149 @@
+id: step-matlab-plot
+name: Step Matlab Plot
+description: "MATLAB 画图插件：结构化规格生成出版级图表（16 类图形，导出 png/pdf/svg/jpg/fig），持久化会话复用 MATLAB，任意 MATLAB 代码默认 dry-run、confirm 后执行"
+form: hybrid
+priority: P2
+effort: M
+status: done
+manifest: step.plugin.json
+requires_env: []
+verify:
+  - "fake 缝端到端：env→plot（16 类图形）→plot_many→ls→read 全流程"
+  - "真机 MATLAB（R2026a）16 类会话模式矩阵出图并被视觉验证"
+  - "会话相对一次性提速 ≥50%（实测 93.4%）"
+  - "5+5+5 个子代理并行验证发现的问题全部修复并回归通过"
+versions:
+  - version: "1.0.5"
+    type: minor
+    theme: 120 轮真实 MATLAB 复杂仿真与交叉验证
+    status: done
+    notes: "新增 real-120-sim-check.mjs；12 类复杂仿真各 10 轮，共 120/120 通过；修正热方程零边界、波动方程能量/边界判据、FIR 80 Hz 衰减度量等问题；6 个子代理交叉验证全部通过。"
+    tasks:
+      - id: MP-105-1
+        title: "新增 120 轮真实 MATLAB 仿真与绘图验证"
+        done: true
+      - id: MP-105-2
+        title: "修正 Lorenz、热方程、波动方程与 FIR 测试判据"
+        done: true
+      - id: MP-105-3
+        title: "6 个子代理交叉验证指标、数值、独立样本、产物、稳定性与复现性"
+        done: true
+    acceptance:
+      - "120/120 轮真实 MATLAB 仿真与绘图通过，12 类各 10 轮"
+      - "6 个子代理交叉验证全部通过"
+      - "会话唯一 PID，测试结束后 queue/results/sidecar 均为 0"
+    risks:
+      - "仿真与性能数字依赖当前 Windows 主机和 MATLAB R2026a Update 5"
+      - "本轮修正测试仿真模型与判据，不宣称改变插件绘图或会话协议"
+  - version: "1.0.4"
+    type: minor
+    theme: 真机性能轮询与 MCP 出图验收
+    status: done
+    notes: "新增 real-110-check.mjs 与 real-mcp-check.mjs；MATLAB R2026a Update 5 下完成 110/110 轮真实绘图与性能轮询，16 类图形全覆盖，4 个子代理交叉验证全部通过；MCP 真实出图与读回验收 11/11 通过。"
+    tasks:
+      - id: MP-104-1
+        title: "新增 110 轮真实 MATLAB 性能轮询脚本"
+        done: true
+      - id: MP-104-2
+        title: "4 个子代理交叉验证指标、独立实机样本、稳定性与产物"
+        done: true
+      - id: MP-104-3
+        title: "新增 MCP 真实 MATLAB 出图与 figure_read 校验"
+        done: true
+    acceptance:
+      - "110/110 轮真实 MATLAB 绘图通过，16 类图形全覆盖"
+      - "4 个子代理交叉验证全部通过"
+      - "MCP 真机出图、PNG 尺寸、读回字节数与 SHA-256 校验 11/11 通过"
+    risks:
+      - "性能数字依赖当前 Windows 主机与 MATLAB R2026a Update 5，未作为跨平台 SLA"
+      - "本轮未执行长期 soak，也不宣称修复既往审计报告中的 P0/P1 项"
+  - version: "1.0.3"
+    type: minor
+    theme: 数据保真与会话稳健性
+    status: done
+    notes: "92 个真机循环 + 9 个子代理三轮交叉验证后修复：分类轴顺序重排、深色背景、单点空白图、data.json 方向错误/无上限、重试双重执行（认领标记）、看门狗垂死窗口、队列投毒、cancel 命名错配、hardlink 绕过、0 字节假成功、数字开头图表名。68 单测 + 17 冒烟 + 51 真机循环全过"
+    tasks:
+      - id: MP-103-1
+        title: "数据保真：分类轴顺序、白底、单点 marker、data.json 方向与上限"
+        done: true
+      - id: MP-103-2
+        title: "会话稳健：作业认领标记（mayHaveExecuted 不重跑）、看门狗窗口、队列投毒、cancel 命名"
+        done: true
+      - id: MP-103-3
+        title: "安全：hardlink 拒绝+魔数嗅探、0 字节产物校验、数字开头脚本名前缀"
+        done: true
+      - id: MP-103-4
+        title: "测试：cycle-runner 51 真机循环 + 68 单测回归 + 9 子代理三轮交叉验证"
+        done: true
+    acceptance:
+      - "68 单测 + 17 冒烟 + 51 真机循环全部通过"
+      - "分类顺序/白底/单点 marker 经真机视觉确认"
+      - "副作用作业在会话死亡后计数器严格 ==1（无双重执行）"
+      - "hardlink/0 字节/数字开头名全部被拒或修复"
+    risks:
+      - "位图 ±1px、SVG 中文转路径、20 万长小数上限：已文档化为已知限制"
+  - version: "1.0.2"
+    type: minor
+    theme: 会话稳健性与资源治理
+    status: done
+    notes: "15 个子代理三轮交叉验证（效率/稳定性/安全性）发现问题的修复：陈旧 server-alive/heartbeat、长作业误杀、代际误杀、慢启动看门狗、坏 job id 回填、cancel 协议、假成功防护（sidecar 清理+产物新鲜度）、控制字符/保留名/$&/TOCTOU、异步一次性执行、uniqueBuild 探测优先、批量聚合上限、dryRun 截断、图片响应手工序列化、轮询退避、clear variables、spool 清理、空闲回收 5min、信任边界文档。62 单测 + 17 冒烟 + 真机 X/Y/H/V 轮次全过"
+    tasks:
+      - id: MP-102-1
+        title: "会话判活：server-alive/heartbeat 陈旧处理、长作业阈值、代际保护、慢启动保护、单飞扩展"
+        done: true
+      - id: MP-102-2
+        title: "作业协议：坏 job id 回填、协议/执行分离、exitCode=0、cancel 文件"
+        done: true
+      - id: MP-102-3
+        title: "假成功防护：sidecar 投递前清理 + 产物 mtime 新鲜度校验"
+        done: true
+      - id: MP-102-4
+        title: "校验与安全：控制字符对齐、保留设备名、$& 替换、错误分类收紧、OUTDIR 校验、readFigure TOCTOU"
+        done: true
+      - id: MP-102-5
+        title: "效率：异步一次性执行、uniqueBuild 探测优先、批量聚合上限、dryRun 截断、图片手工序列化"
+        done: true
+      - id: MP-102-6
+        title: "资源治理：轮询退避、clear variables、spool TTL 清理、空闲回收 5min"
+        done: true
+      - id: MP-102-7
+        title: "文档：版本三元组、CHANGELOG 1.0.2、信任边界声明、测试数字 61/17"
+        done: true
+    acceptance:
+      - "62 单测 + 17 冒烟通过；真机 X/Y/H/V 轮次验证全过"
+      - "陈旧 sidecar/预置产物不再造成假成功"
+      - "长作业（>60s）不被并发调用误杀；坏 job 秒级失败"
+      - "一次性长执行不冻结 server 事件循环"
+    risks:
+      - "cancel 仅跳过排队作业，在途作业仍会跑完（队头阻塞上限=单作业超时）"
+  - version: "1.0.0"
+    type: major
+    theme: 首次公开发布
+    status: done
+    notes: "持久化 MATLAB 会话（真机 3 图 4.1s vs 61.5s，提速 93.4%）；16 类图形；批量绘图；checkcode 预检；完整安全闸；56 单测 + 17 冒烟 + 真机 7/7 轮次验证。设计参考 MathWorks 官方 matlab-mcp-server / matlab-agentic-toolkit / matlab/rules；内部迭代历程见 CHANGELOG「预发布历史」"
+    tasks:
+      - id: MP-100-1
+        title: "持久化 MATLAB 会话 daemon（queue/results、双通道心跳、看门狗、单飞、降级）"
+        done: true
+      - id: MP-100-2
+        title: "16 类图形代码生成 + 5 种导出格式（位图 print -r96 精确尺寸）"
+        done: true
+      - id: MP-100-3
+        title: "matlab_plot_many 批量绘图 + checkcode 预检 + 产物自验证 + sidecar"
+        done: true
+      - id: MP-100-4
+        title: "安全：G3/C-05、spec 全数据化、形状前置校验、会话隔离、GBK 解码"
+        done: true
+      - id: MP-100-5
+        title: "测试：56 单测 + 17 冒烟 + 真机轮次验证 + fake 缝 daemon 协议"
+        done: true
+      - id: MP-100-6
+        title: "发布：README/SKILL/命令/CHANGELOG/NOTICE/LICENSE/.gitignore"
+        done: true
+    acceptance:
+      - "fake 缝全协议冒烟通过；真机 16 类会话模式矩阵出图"
+      - "会话相对一次性提速 ≥50%（实测 93.4%）"
+      - "并发冷启动单飞；同名重画反映新数据；位图尺寸精确"
+      - "颜色/路径/数据注入载荷在生成期被拒"
+    risks:
+      - "Windows 信号 kill 不执行 JS 清理：孤儿 daemon 由 90s 看门狗回收（已知限制）"

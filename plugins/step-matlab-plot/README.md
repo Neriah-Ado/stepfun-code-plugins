@@ -1,4 +1,4 @@
-# Step Matlab Plot
+# Step MATLAB Plot
 
 让 StepCode 调用本机 MATLAB 画图的插件：把结构化图表规格（spec）编译成 MATLAB 脚本、执行、导出出版级图片，并读回做视觉验证。零依赖 Node MCP（Model Context Protocol）server，协议与 `@modelcontextprotocol/sdk` 兼容。
 
@@ -24,28 +24,33 @@
 - 运行插件 server：Node 18+；运行测试与真机验证脚本（用到 `import.meta.dirname`）：Node 20.11+。
 - MATLAB 不在 PATH 时用 `MATLAB_MATE_BIN` 或 `MATLAB_MATE_ROOT` 指定。
 
-## 安装（接入 StepCode）
+## 安装（StepCode 客户端）
 
-推荐通过统一插件市场安装：
+1. 获取插件包 `step-matlab-plot-1.0.6.zip`。
+2. 在 StepCode 客户端打开 **Plugins → New → Import plugin**。
+3. 选择 ZIP，等待导入完成；在插件管理中确认名称为 `Step MATLAB Plot`、版本为 `1.0.6`。
+4. 新建对话，选择 `/matlab-plot` 命令或 `matlab-plot` skill，发送下面的试用任务。
+
+> ZIP 内只包含一个插件根目录 `step-matlab-plot/`。导入不会覆盖已安装的同名插件；如需替换，请先在客户端备份配置并按界面提示处理。
+
+### 通过统一插件市场安装（可选）
+
+如果已添加 `Neriah-Ado/stepfun-code-plugins` 插件市场，也可以直接安装：
 
 ```text
 /plugin marketplace add Neriah-Ado/stepfun-code-plugins
 /plugin install step-matlab-plot
 ```
 
-也可以克隆 monorepo 后，将 `plugins/step-matlab-plot/` 整个目录复制到用户级插件目录：
-
-```powershell
-# Windows（用户级插件目录）
-Copy-Item -Recurse plugins/step-matlab-plot "$env:USERPROFILE\.stepcode\plugins\step-matlab-plot"
-```
-
-```bash
-# macOS / Linux
-cp -r plugins/step-matlab-plot ~/.stepcode/plugins/step-matlab-plot
-```
-
 `step.plugin.json` 中的 `mcpServers` 会把 `node server/index.mjs` 注册为名为 `step-matlab-plot` 的 MCP server；`commands/` 与 `skills/` 分别注册 `/matlab-plot` 命令与 `matlab-plot` skill。无需 `npm install`（零依赖）。
+
+### 试用任务
+
+在新对话中输入：
+
+> 调用 matlab_env 检查 MATLAB，然后用 line 图绘制 x=[1,2,3]、y=[1,4,9]，先 dryRun 预览，再正式出图并读回检查。
+
+预期结果：返回 MATLAB 版本、生成的 `.m` 代码、图表绝对路径，以及 `matlab_figure_read` 的图片 content。
 
 ## 5 分钟画出第一张图
 
@@ -191,6 +196,7 @@ MIT（见 [LICENSE](LICENSE)）。设计参考了 MathWorks 官方开源项目�
 
 ## 验收状态
 
+- V1.0.6 已按 StepCode declarative plugin 规范修正清单、命令 frontmatter、品牌名和 ZIP 导入说明。
 - 单元测试 68/68 通过；冒烟 17/17 通过（fake 缝，含会话协议与批量绘图）。
 - 真机 MATLAB（R2026a Update 5，`D:\Matlab`）：
   - V1.0.4 完成 110/110 轮真实绘图与性能轮询，16 类图形全覆盖；热路径 p50 2.041 s、p95 2.476 s，全程复用 1 个会话 PID；

@@ -1,5 +1,5 @@
 id: step-matlab-plot
-name: Step Matlab Plot
+name: Step MATLAB Plot
 description: "MATLAB 画图插件：结构化规格生成出版级图表（16 类图形，导出 png/pdf/svg/jpg/fig），持久化会话复用 MATLAB，任意 MATLAB 代码默认 dry-run、confirm 后执行"
 form: hybrid
 priority: P2
@@ -13,6 +13,24 @@ verify:
   - "会话相对一次性提速 ≥50%（实测 93.4%）"
   - "5+5+5 个子代理并行验证发现的问题全部修复并回归通过"
 versions:
+  - version: "1.0.6"
+    type: patch
+    theme: StepCode 插件规范化
+    status: done
+    notes: "统一 MATLAB 品牌名；移除客户端命令示例不支持的 allowed-tools 字段；补充标准 ZIP 导入与试用说明；版本升级为 1.0.6。"
+    tasks:
+      - id: MP-106-1
+        title: "对照 StepCode declarative plugin 规范修正清单与组件"
+        done: true
+      - id: MP-106-2
+        title: "补充 ZIP 导入、安装验证与试用说明"
+        done: true
+    acceptance:
+      - "step.plugin.json 可解析，id/目录/版本一致"
+      - "commands/skills/MCP 声明路径均存在且位于包内"
+      - "MCP 握手与 7 个工具列表正常"
+    risks:
+      - "本地导入与用户实际试用需在 StepCode 客户端手工完成"
   - version: "1.0.5"
     type: minor
     theme: 120 轮真实 MATLAB 复杂仿真与交叉验证

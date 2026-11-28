@@ -1,7 +1,6 @@
 ---
 description: 用 MATLAB 画一张图：给定数据与图形类型，生成出版级图表（png/pdf/svg/jpg/fig）并读回做视觉验证
 argument-hint: [图形类型] [数据描述]
-allowed-tools: ["mcp__step-matlab-plot__matlab_env", "mcp__step-matlab-plot__matlab_plot_types", "mcp__step-matlab-plot__matlab_plot", "mcp__step-matlab-plot__matlab_plot_many", "mcp__step-matlab-plot__matlab_figure_ls", "mcp__step-matlab-plot__matlab_figure_read", "mcp__step-matlab-plot__matlab_run"]
 ---
 
 # /matlab-plot — MATLAB 出图命令

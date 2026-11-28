@@ -2,6 +2,22 @@
 
 本插件遵循语义化版本。所有破坏性变更在 major 中说明。
 
+## [1.0.6] - 2026-11-28
+
+> StepCode declarative plugin 规范化版。
+
+### Changed
+
+- 插件显示名统一为 `Step MATLAB Plot`。
+- 命令 frontmatter 移除客户端命令示例不支持的 `allowed-tools` 字段；工具调用约束继续保留在命令正文与 skill 中。
+- README 增加标准 ZIP 导入流程、插件管理检查项和新对话试用任务。
+
+### Verification
+
+- `step.plugin.json` 可解析，`id`、目录名和语义版本一致。
+- `commands`、`skills`、`mcpServers` 声明路径均存在且位于插件包内。
+- MCP `initialize` 返回版本 `1.0.6`，`tools/list` 返回 7 个工具。
+
 ## [1.0.5] - 2026-11-25
 
 > 120 轮真实 MATLAB 复杂仿真与绘图 + 6 个子代理交叉验证版。

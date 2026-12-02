@@ -19,7 +19,7 @@
 | [step-test-guard](./plugins/step-test-guard) | ![v1.3.0](https://img.shields.io/badge/version-1.3.0-blue) | 测试守护循环 | `/test` · `/nightly-test` · `/bisect` · `/flaky` |
 | [step-context-archive](./plugins/step-context-archive) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | 上下文归档与召回：`/archive` 把已完成任务块原文落盘、`/recall` 按 stamp 取回；对话只留三点摘要索引 | `/archive` · `/recall` |
 | [context-compaction](./plugins/context-compaction) | ![v1.1.0](https://img.shields.io/badge/version-1.1.0-blue) | 上下文自动压缩：长会话生成结构化快照与机械压缩素材，新会话一句话续接 | `/compact` |
-| [step-matlab-plot](./plugins/step-matlab-plot) | ![v1.0.5](https://img.shields.io/badge/version-1.0.5-blue) | MATLAB 绘图：结构化规格生成 16 类图表，支持批量绘图、持久化会话与视觉读回 | `/matlab-plot` · MCP `matlab_plot` |
+| [step-matlab-plot](./plugins/step-matlab-plot) | ![v1.0.8](https://img.shields.io/badge/version-1.0.8-blue) | MATLAB 绘图：结构化规格生成 16 类图表，支持批量绘图、持久化会话与视觉读回 | `/matlab-plot` · MCP `matlab_plot` |
 | [step-token-meter](./plugins/step-token-meter) | ![v1.3.0](https://img.shields.io/badge/version-1.3.0-blue) | 本地 Token 用量统计：聚合与成本粗估、HTML 报告，纯本地零网络 | `/usage` · MCP `get_usage` |
 | [step-docker-mate](./plugins/step-docker-mate) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | Docker/Compose 运维：MCP 查询/编排、崩溃归因、镜像瘦身，危险操作默认确认 | MCP `docker_ps` 等 · `/docker-health` |
 | [step-ci-fixer](./plugins/step-ci-fixer) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | CI 失败修复：日志抓取、失败分类、重跑闭环，支持挂机与 PR 评论交互 | `/ci-fix` · `/ci-watch` |
@@ -95,6 +95,7 @@ node tests/validate.mjs
 | v1.2.0 | 自动化与可视化 / Automation & Visualization | [v1.2.0](./docs/releases/v1.2.0.md) |
 | v1.3.0 | 深水区与收官 / Deep Water & Wrap-up | [v1.3.0](./docs/releases/v1.3.0.md) |
 | step-context-archive v1.0.0 | 首个社区贡献插件发布 / First Community Plugin Release | [发布说明](./docs/releases/step-context-archive-v1.0.0.md) |
+| step-matlab-plot v1.0.8 | 稳定性与资源治理加固 / Stability & Resource Hardening | [发布说明](./docs/releases/step-matlab-plot-v1.0.8.md) |
 | 社区贡献与维护 | 自 PR #1 合并起 / From PR #1 Merge Onward（滚动更新） | [发布说明](./docs/releases/community-merge.md) |
 
 ## 文档约定

@@ -64,17 +64,32 @@ function runDaemon(sessionDir, idleMsArg) {
     try { jobs = readdirSync(queueDir).filter((f) => f.endsWith('.job')); } catch { /* 忽略 */ }
     if (jobs.length === 0) {
       if (Date.now() - lastActive > idleMs) { clearInterval(timer); process.exit(0); }
+      // 与真实 daemon 一致：清扫没有对应 job 的孤儿 cancel 标记。
+      for (const cancelName of readdirSync(queueDir).filter((f) => f.endsWith('.cancel'))) {
+        const stem = cancelName.replace(/(?:\.job)?\.cancel$/, '');
+        if (!existsSync(join(queueDir, `${stem}.job`))) {
+          try { unlinkSync(join(queueDir, cancelName)); } catch { /* 忽略 */ }
+        }
+      }
       return;
     }
     const jobName = jobs.sort((a, b) => statSync(join(queueDir, a)).mtimeMs - statSync(join(queueDir, b)).mtimeMs)[0];
-    const jobPath = join(queueDir, jobName);
+    const stem = jobName.replace(/\.job$/, '');
+    const cancelPath = [join(queueDir, `${stem}.cancel`), join(queueDir, `${stem}.job.cancel`)].find((p) => existsSync(p));
+    if (cancelPath) {
+      try { unlinkSync(join(queueDir, jobName)); } catch { /* 忽略 */ }
+      try { unlinkSync(cancelPath); } catch { /* 忽略 */ }
+      return;
+    }
+    let jobPath = join(queueDir, jobName);
+    const claimedPath = join(queueDir, `${stem}.run`);
+    try { renameSync(jobPath, claimedPath); jobPath = claimedPath; } catch { /* 回退到原 job */ }
     let job = {};
     let jobParseError = null;
     try { job = JSON.parse(readFileSync(jobPath, 'utf8')); } catch (err) { jobParseError = err; }
     // 与真机 daemon 契约一致：坏 job 用文件名 stem 回填 id，让调用方快速失败
-    const jobId = job.id ?? jobName.replace(/\.job$/, '');
-    sleep(Number(process.env.FAKE_MATLAB_SLEEP_MS || 0));
-    const stem = jobName.replace(/\.job$/, '');
+    const jobId = job.id ?? stem;
+    sleep(Number(process.env.FAKE_MATLAB_JOB_SLEEP_MS || process.env.FAKE_MATLAB_SLEEP_MS || 0));
     if (process.env.FAKE_MATLAB_FAIL === '1') {
       writeResult(resultDir, stem, { id: jobId, ok: false, output: '', exitCode: 1, error: 'fake failure: 模拟 MATLAB 执行报错' });
       try { unlinkSync(jobPath); } catch { /* 忽略 */ }
@@ -111,10 +126,10 @@ function runDaemon(sessionDir, idleMsArg) {
       const nameM = /\bname=(\S+)/.exec(header);
       const out = outM ? outM[1] : null;
       const fmt = fmtM ? fmtM[1] : 'png';
-      if (out) {
+      if (out && process.env.FAKE_MATLAB_STALE !== '1') {
         mkdirSync(dirname(out), { recursive: true });
         if (fmt === 'png' || fmt === 'jpg') writeFileSync(out, makePng(320, 240, [70, 130, 180]));
-        else if (fmt === 'svg') writeFileSync(out, `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"><rect width="320" height="240" fill="#4682b4"/></svg>`);
+        else if (fmt === 'svg') writeFileSync(out, process.env.FAKE_MATLAB_BAD_SVG === '1' ? '<html>not svg</html>' : `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"><rect width="320" height="240" fill="#4682b4"/></svg>`);
         else if (fmt === 'pdf') writeFileSync(out, '%PDF-1.4\n% fake-matlab placeholder\n%%EOF\n');
         else writeFileSync(out, `fake-matlab fig placeholder for ${nameM ? nameM[1] : 'figure'}`);
         // sidecar（与真实生成脚本契约一致）
@@ -122,6 +137,8 @@ function runDaemon(sessionDir, idleMsArg) {
       }
       outputLines.push(`STEPCODE_MATLAB_RESULT:${JSON.stringify({ ok: true, type: 'fake', name: nameM ? nameM[1] : null, files: out ? [out] : [], bytes: out ? statSync(out).size : 0, analyzer: 0 })}`);
     }
+    const sessionOutputBytes = Math.max(0, Math.min(64 * 1024 * 1024, Number(process.env.FAKE_MATLAB_SESSION_OUTPUT_BYTES) || 0));
+    if (sessionOutputBytes) outputLines.unshift('x'.repeat(sessionOutputBytes));
     writeResult(resultDir, stem, { id: job.id, ok: true, output: `${outputLines.join('\n')}\n`, exitCode: 0, error: '' });
     try { unlinkSync(jobPath); } catch { /* 忽略 */ }
     lastActive = Date.now();
@@ -149,6 +166,8 @@ if (daemonM) {
 }
 
 function oneShot(payload) {
+  const outputBytes = Math.max(0, Math.min(64 * 1024 * 1024, Number(process.env.FAKE_MATLAB_OUTPUT_BYTES) || 0));
+  if (outputBytes) writeSync(1, 'x'.repeat(outputBytes));
   const scriptPath = payload.endsWith('.m') && existsSync(payload) ? payload : parseRunPath(payload ?? '');
 
   if (scriptPath && existsSync(scriptPath)) {
@@ -161,10 +180,10 @@ function oneShot(payload) {
     const nameM = /\bname=(\S+)/.exec(header);
     const out = outM ? outM[1] : null;
     const fmt = fmtM ? fmtM[1] : 'png';
-    if (out) {
+    if (out && process.env.FAKE_MATLAB_STALE !== '1') {
       mkdirSync(dirname(out), { recursive: true });
       if (fmt === 'png' || fmt === 'jpg') writeFileSync(out, makePng(320, 240, [70, 130, 180]));
-      else if (fmt === 'svg') writeFileSync(out, `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"><rect width="320" height="240" fill="#4682b4"/></svg>`);
+      else if (fmt === 'svg') writeFileSync(out, process.env.FAKE_MATLAB_BAD_SVG === '1' ? '<html>not svg</html>' : `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"><rect width="320" height="240" fill="#4682b4"/></svg>`);
       else if (fmt === 'pdf') writeFileSync(out, '%PDF-1.4\n% fake-matlab placeholder\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
       else writeFileSync(out, `fake-matlab fig placeholder for ${nameM ? nameM[1] : 'figure'}`);
     }

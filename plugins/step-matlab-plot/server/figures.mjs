@@ -2,7 +2,7 @@
  * step-matlab-plot 图表管理：输出目录、清单、读回（图片 content）。
  * 文件名白名单 + 扩展名白名单 + 读取体量上限，杜绝路径穿越。
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, lstatSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, lstatSync, unlinkSync, promises as fsPromises } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { FILE_NAME_RE, PLOT_FORMATS, MAX_FIGURE_READ_BYTES } from './validate.mjs';
@@ -12,7 +12,26 @@ export function ensureDir(dir) {
   return dir;
 }
 
-export function scriptDir(outDir) { return ensureDir(join(outDir, '.scripts')); }
+const SCRIPT_TTL_MS = 3600000;
+const lastScriptSweep = new Map();
+function sweepStaleScripts(outDir) {
+  const dir = join(outDir, '.scripts');
+  if (!existsSync(dir)) return;
+  const cutoff = Date.now() - SCRIPT_TTL_MS;
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith('.m') && !name.endsWith('.result.json')) continue;
+    try { if (statSync(join(dir, name)).mtimeMs < cutoff) unlinkSync(join(dir, name)); } catch { /* 忽略 */ }
+  }
+}
+export function scriptDir(outDir) {
+  const dir = ensureDir(join(outDir, '.scripts'));
+  const now = Date.now();
+  if (now - (lastScriptSweep.get(outDir) ?? 0) > SCRIPT_TTL_MS) {
+    sweepStaleScripts(outDir);
+    lastScriptSweep.set(outDir, now);
+  }
+  return dir;
+}
 
 /**
  * 脚本落盘路径：MATLAB run() 会把文件名 stem 当语句求值，
@@ -56,9 +75,14 @@ export function listFigures(outDir) {
     })
     .map((n) => {
       const ext = n.split('.').pop().toLowerCase();
-      const st = statSync(join(outDir, n));
-      return { name: n, format: ext, bytes: st.size, mtime: st.mtimeMs };
+      try {
+        const st = statSync(join(outDir, n));
+        return { name: n, format: ext, bytes: st.size, mtime: st.mtimeMs };
+      } catch {
+        return null; // 文件在枚举与 stat 之间消失时跳过，避免整个列表失败。
+      }
     })
+    .filter(Boolean)
     .sort((a, b) => b.mtime - a.mtime)
     .slice(0, 200);
   return { figures: files, outDir };
@@ -93,7 +117,8 @@ export function readFigure(outDir, name) {
   if (st.size > MAX_FIGURE_READ_BYTES) {
     return { error: 'too-large', reason: `图表超过 ${MAX_FIGURE_READ_BYTES / 1048576}MB，请先压缩` };
   }
-  const buf = readFileSync(abs);
+  let buf;
+  try { buf = readFileSync(abs); } catch { return { error: 'not-found', reason: `图表不存在或已变化：${file}` }; }
   // 位图魔数嗅探：扩展名可伪造，文件头必须是声称的格式
   const magic = buf.subarray(0, 8).toString('hex');
   const expect = { png: '89504e47', jpg: 'ffd8', svg: '3c3f786d', pdf: '25504446', fig: '4d41544c' }[ext];
@@ -107,6 +132,64 @@ export function readFigure(outDir, name) {
     if (dim) result.width = dim.width, result.height = dim.height;
   }
   return result;
+}
+
+const MAX_CONCURRENT_READS = 2;
+const MAX_READ_WAITERS = 32;
+let activeReads = 0;
+const readWaiters = [];
+async function acquireRead() {
+  if (activeReads < MAX_CONCURRENT_READS) { activeReads++; return true; }
+  if (readWaiters.length >= MAX_READ_WAITERS) return false;
+  await new Promise((resolveP) => readWaiters.push(resolveP));
+  activeReads++;
+  return true;
+}
+function releaseRead() {
+  activeReads--;
+  const next = readWaiters.shift();
+  if (next) next();
+}
+
+/** 异步读回：避免大文件同步 I/O 阻塞事件循环，并限制并发内存放大。 */
+export async function readFigureAsync(outDir, name) {
+  if (typeof name !== 'string' || !FILE_NAME_RE.test(name.trim())) {
+    return { error: 'invalid-identifier', reason: '图表文件名不合法（仅允许 [A-Za-z0-9][A-Za-z0-9_.-]，无路径分隔符）' };
+  }
+  const file = name.trim();
+  const ext = file.includes('.') ? file.split('.').pop().toLowerCase() : '';
+  if (!PLOT_FORMATS.includes(ext)) return { error: 'unsupported-format', reason: `仅支持读取 ${PLOT_FORMATS.join('/')} 图表` };
+  const abs = join(outDir, file);
+  const acquired = await acquireRead();
+  if (!acquired) return { error: 'busy', reason: '图片读回队列已满，请稍后重试' };
+  try {
+    let lst;
+    let st;
+    try {
+      lst = await fsPromises.lstat(abs);
+      if (lst.isSymbolicLink()) return { error: 'symlink-rejected', reason: '拒绝读取符号链接（可指向目录外文件）' };
+      st = await fsPromises.stat(abs);
+    } catch {
+      return { error: 'not-found', reason: `图表不存在或已变化：${file}` };
+    }
+    if (!st.isFile()) return { error: 'not-a-file', reason: '不是普通文件' };
+    if (st.nlink > 1) return { error: 'hardlink-rejected', reason: '拒绝读取硬链接文件（nlink>1，可能指向目录外文件）' };
+    if (st.size > MAX_FIGURE_READ_BYTES) return { error: 'too-large', reason: `图表超过 ${MAX_FIGURE_READ_BYTES / 1048576}MB，请先压缩` };
+    let buf;
+    try { buf = await fsPromises.readFile(abs); } catch { return { error: 'not-found', reason: `图表不存在或已变化：${file}` }; }
+    const magic = buf.subarray(0, 8).toString('hex');
+    const expect = { png: '89504e47', jpg: 'ffd8', svg: '3c3f786d', pdf: '25504446', fig: '4d41544c' }[ext];
+    const svgAlt = ext === 'svg' && magic.startsWith('3c737667');
+    if (expect && !magic.startsWith(expect) && !svgAlt) return { error: 'magic-mismatch', reason: `文件头与扩展名 .${ext} 不符（${magic.slice(0, 8)}）` };
+    const result = { file, format: ext, mimeType: mimeFor(ext), bytes: st.size, data: buf.toString('base64') };
+    if (ext === 'png') {
+      const dim = pngSize(buf);
+      if (dim) result.width = dim.width, result.height = dim.height;
+    }
+    return result;
+  } finally {
+    releaseRead();
+  }
 }
 
 /** 解析 PNG IHDR 宽高（零依赖，供视觉验证核对 spec.size） */

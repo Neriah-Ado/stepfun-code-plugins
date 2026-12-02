@@ -2,8 +2,8 @@
  * step-matlab-plot 执行层：定位 MATLAB 可执行文件、以 -batch 方式执行脚本、
  * 解析 RESULT 回传行、错误分类。测试缝：MATLAB_MATE_FAKE 指向 node 脚本。
  */
-import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, unlinkSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { execInSession, stopSession, sessionStatus } from './session.mjs';
 
@@ -48,26 +48,94 @@ function decodeBuf(buf) {
   try { return new TextDecoder('gbk').decode(buf); } catch { return s; }
 }
 
+export const MAX_CAPTURE_BYTES = 8 * 1024 * 1024;
+
+class BoundedCapture {
+  constructor(maxBytes) {
+    this.maxBytes = maxBytes;
+    this.chunks = [];
+    this.size = 0;
+    this.truncated = false;
+  }
+  push(chunk) {
+    if (!chunk?.length) return;
+    this.truncated = this.truncated || this.size + chunk.length > this.maxBytes;
+    if (chunk.length >= this.maxBytes) {
+      this.chunks = [Buffer.from(chunk.subarray(chunk.length - this.maxBytes))];
+      this.size = this.maxBytes;
+      return;
+    }
+    this.chunks.push(Buffer.from(chunk));
+    this.size += chunk.length;
+    while (this.size > this.maxBytes) {
+      const first = this.chunks[0];
+      const excess = this.size - this.maxBytes;
+      if (first.length <= excess) {
+        this.chunks.shift();
+        this.size -= first.length;
+      } else {
+        this.chunks[0] = first.subarray(first.length - excess);
+        this.size = this.maxBytes;
+      }
+    }
+  }
+  buffer() { return Buffer.concat(this.chunks, this.size); }
+}
+
+function boundUtf8Tail(text, maxBytes) {
+  const buf = Buffer.from(String(text ?? ''), 'utf8');
+  if (buf.length <= maxBytes) return { text: buf.toString('utf8'), truncated: false };
+  return { text: buf.subarray(buf.length - maxBytes).toString('utf8'), truncated: true };
+}
+
+function killProcessTree(child) {
+  if (!child?.pid) return;
+  if (isWin) {
+    try {
+      spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+      return;
+    } catch { /* 落到信号 */
+    }
+  }
+  try { if (!isWin) process.kill(-child.pid, 'SIGKILL'); } catch { /* 忽略 */
+  }
+  try { child.kill('SIGKILL'); } catch { /* 忽略 */
+  }
+}
+
 /** 异步执行一次性命令（spawn + 超时）。
  *  替代 spawnSync：同步版会冻结 server 事件循环——>90s 的执行会让
  *  server-alive 看门狗停止刷新，导致持久会话被误杀（实测复现）。 */
 function runOnceAsync(bin, args, { timeoutMs = 300000, env } = {}) {
   return new Promise((resolveP) => {
-    const child = spawn(bin, args, { shell: false, env: env.MATLAB_MATE_FAKE ? { ...process.env, ...env } : process.env });
-    const outChunks = [];
-    const errChunks = [];
+    const child = spawn(bin, args, {
+      shell: false,
+      detached: !isWin,
+      env: env.MATLAB_MATE_FAKE ? { ...process.env, ...env } : process.env,
+    });
+    const stdout = new BoundedCapture(MAX_CAPTURE_BYTES);
+    const stderr = new BoundedCapture(MAX_CAPTURE_BYTES);
     let settled = false;
-    const done = (payload) => { if (!settled) { settled = true; clearTimeout(timer); resolveP(payload); } };
-    const timer = setTimeout(() => {
-      try { child.kill('SIGKILL'); } catch { /* 忽略 */ }
-      done({ code: null, stdout: Buffer.concat(outChunks), stderr: Buffer.concat(errChunks), timedOut: true, missing: false });
+    let timedOut = false;
+    let timer;
+    const done = (payload) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolveP(payload);
+    };
+    timer = setTimeout(() => {
+      timedOut = true;
+      killProcessTree(child);
+      // taskkill 后等待 close；若进程树异常，2 s 兜底返回，避免调用方永久等待。
+      setTimeout(() => done({ code: null, stdout: stdout.buffer(), stderr: stderr.buffer(), timedOut: true, missing: false, stdoutTruncated: stdout.truncated, stderrTruncated: stderr.truncated }), 2000).unref();
     }, Math.max(1000, timeoutMs));
-    child.stdout?.on('data', (d) => outChunks.push(d));
-    child.stderr?.on('data', (d) => errChunks.push(d));
-    child.on('error', (err) => done({ code: null, stdout: Buffer.alloc(0), stderr: Buffer.from(String(err?.message ?? err)), timedOut: false, missing: err?.code === 'ENOENT' }));
+    child.stdout?.on('data', (d) => stdout.push(d));
+    child.stderr?.on('data', (d) => stderr.push(d));
+    child.on('error', (err) => done({ code: null, stdout: stdout.buffer(), stderr: stderr.buffer(), timedOut: false, missing: err?.code === 'ENOENT', stdoutTruncated: stdout.truncated, stderrTruncated: stderr.truncated }));
     child.on('close', (code, signal) => {
-      const timedOut = signal === 'SIGTERM' || signal === 'SIGKILL';
-      done({ code, stdout: Buffer.concat(outChunks), stderr: Buffer.concat(errChunks), timedOut, missing: code === null && !timedOut });
+      const wasTimedOut = timedOut || signal === 'SIGTERM' || signal === 'SIGKILL';
+      done({ code, stdout: stdout.buffer(), stderr: stderr.buffer(), timedOut: wasTimedOut, missing: code === null && !wasTimedOut, stdoutTruncated: stdout.truncated, stderrTruncated: stderr.truncated });
     });
   });
 }
@@ -81,6 +149,8 @@ async function runOnce(bin, args, { timeoutMs = 300000, env } = {}) {
     stderr: fake ? r.stderr.toString('utf8') : decodeBuf(r.stderr),
     timedOut: r.timedOut,
     missing: r.missing,
+    stdoutTruncated: r.stdoutTruncated,
+    stderrTruncated: r.stderrTruncated,
   };
 }
 
@@ -102,6 +172,8 @@ export async function runScript(scriptPath, { timeoutMs = 300000, env = process.
     timedOut: r.timedOut,
     stdout: r.stdout,
     stderr: r.stderr,
+    stdoutTruncated: r.stdoutTruncated,
+    stderrTruncated: r.stderrTruncated,
     result,
     ...(r.timedOut ? { error: 'timeout', message: `MATLAB 执行超时（${cap}ms）` } : {}),
   };
@@ -138,6 +210,7 @@ export function readSidecar(scriptPath) {
   const p = `${scriptPath}.result.json`;
   if (!existsSync(p)) return null;
   try {
+    if (statSync(p).size > 1024 * 1024) return null;
     const parsed = JSON.parse(readFileSync(p, 'utf8'));
     try { unlinkSync(p); } catch { /* 忽略 */ }
     return parsed;
@@ -176,7 +249,9 @@ export async function execScript(scriptPath, { outDir, timeoutMs = 300000, env =
       return { mode: 'session', error: 'timeout', timedOut: true, message: s.message };
     }
     if (s && !s.sessionDied) {
-      const output = String(s.output ?? '');
+      const bounded = boundUtf8Tail(s.output ?? '', MAX_CAPTURE_BYTES);
+      const output = bounded.text;
+      const stdoutTruncated = bounded.truncated || Boolean(s.outputTruncated);
       // sidecar 读取即清理（无论是否用到），避免堆积
       const sidecar = readSidecar(scriptPath);
       const result = parseResultLine(output) ?? sidecar;
@@ -188,6 +263,7 @@ export async function execScript(scriptPath, { outDir, timeoutMs = 300000, env =
         mode: 'session',
         exitCode: s.ok ? 0 : 1,
         stdout: output,
+        stdoutTruncated,
         stderr: s.ok ? '' : String(s.error ?? ''),
         result,
         results: parseAllResultLines(output),

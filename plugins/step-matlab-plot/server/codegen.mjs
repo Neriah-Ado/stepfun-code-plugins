@@ -6,7 +6,7 @@
 import {
   matlabStr, toNumVector, toNumMatrix, toStrVector,
   resolveDataFile, assertFormat, assertFigureName, ok, fail,
-  MAX_SERIES_COUNT, countInlineNumbers, MAX_TOTAL_NUMBERS, MAX_SCRIPT_CHARS, MAX_SERIES_POINTS,
+  MAX_SERIES_COUNT, MAX_MATRIX_ROWS, countInlineNumbers, MAX_TOTAL_NUMBERS, MAX_SCRIPT_CHARS, MAX_SERIES_POINTS,
 } from './validate.mjs';
 
 export const PLOT_TYPES = {
@@ -117,9 +117,9 @@ function emitDataSection(spec) {
     if (!r.ok) return r;
     if (csv) {
       lines.push(`fileData = readmatrix(${matlabStr(r.value)});`);
-      lines.push("if isvector(fileData), yData = fileData(:).'; else yData = fileData; end");
-      // 文件通道与内联同阈值：防 9.8MB JSON/200 万点绕过内联上限（实测 5.3s 成功）
-      lines.push('if size(yData, 1) > ' + MAX_SERIES_POINTS + ' || numel(yData) > ' + MAX_TOTAL_NUMBERS + ", error('MATLAB:stepcode:tooManyPoints', '数据规模超过上限（点数与总量）'); end");
+      lines.push("if isvector(fileData), yData = fileData(:); else yData = fileData; end");
+      // vector 统一为列向量，避免 1×N 被后续按系列截断；矩阵保持点数×系列。
+      lines.push('if size(yData, 1) > ' + MAX_SERIES_POINTS + ' || size(yData, 2) > ' + MAX_SERIES_COUNT + ' || numel(yData) > ' + MAX_TOTAL_NUMBERS + ", error('MATLAB:stepcode:tooManyPoints', '数据规模超过上限（点数、系列数或总量）'); end");
     } else {
       lines.push(`fileText = fileread(${matlabStr(r.value)});`);
       lines.push('jsonPayload = jsondecode(fileText);');
@@ -128,10 +128,11 @@ function emitDataSection(spec) {
       lines.push('if iscell(jsonPayload.y)');
       lines.push("  yData = cell2mat(cellfun(@(v) double(v(:)), jsonPayload.y, 'UniformOutput', false));");
       lines.push('else');
-      lines.push('  yData = double(jsonPayload.y(:));');
+      lines.push('  yData = double(jsonPayload.y);');
+      lines.push('  if isvector(yData), yData = yData(:); end');
       lines.push('end');
-      // 文件通道与内联同阈值：防 9.8MB JSON/200 万点绕过内联上限（实测 5.3s 成功）
-      lines.push('if size(yData, 1) > ' + MAX_SERIES_POINTS + ' || numel(yData) > ' + MAX_TOTAL_NUMBERS + ", error('MATLAB:stepcode:tooManyPoints', '数据规模超过上限（点数与总量）'); end");
+      // 文件通道与内联同阈值，并限制系列数，避免矩阵列被静默截断。
+      lines.push('if size(yData, 1) > ' + MAX_SERIES_POINTS + ' || size(yData, 2) > ' + MAX_SERIES_COUNT + ' || numel(yData) > ' + MAX_TOTAL_NUMBERS + ", error('MATLAB:stepcode:tooManyPoints', '数据规模超过上限（点数、系列数或总量）'); end");
     }
     return ok(lines.join('\n'));
   }
@@ -466,7 +467,7 @@ export function buildPlotScript(spec, outDir, options = {}) {
       }
       case 'surf':
       case 'heatmap': {
-        const z = toNumMatrix(data.z, 'data.z');
+        const z = toNumMatrix(data.z, 'data.z', MAX_MATRIX_ROWS);
         if (!z.ok) return z;
         const zRows = z.value.length;
         const zCols = z.value[0].length;

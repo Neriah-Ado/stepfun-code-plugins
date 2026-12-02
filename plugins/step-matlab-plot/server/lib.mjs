@@ -7,7 +7,7 @@ export {
   readSidecar, cleanupSidecars, classifyMatlabError, matlabEnv,
 } from './exec.mjs';
 export {
-  ensureDir, scriptDir, scriptPathFor, listFigures, readFigure, mimeFor,
+  ensureDir, scriptDir, scriptPathFor, listFigures, readFigure, readFigureAsync, mimeFor,
 } from './figures.mjs';
 export {
   execInSession, stopSession, sessionStatus, resetSessions, stopAllSessionsSync,

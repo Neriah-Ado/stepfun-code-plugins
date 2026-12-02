@@ -4,16 +4,19 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, existsSync, mkdirSync, readFileSync, readdirSync, utimesSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   PLOT_TYPES, buildPlotScript, validateSpec,
-  parseResultLine, classifyMatlabError, runScript, execScript, execInSession, readFigure, listFigures,
+  parseResultLine, classifyMatlabError, runScript, execScript, execInSession, readFigure, readFigureAsync, listFigures, readSidecar,
   stopSession, sessionStatus,
   assertFigureName, assertFormat, matlabStr, toNumVector, toNumMatrix, toStrVector,
   resolveDataFile, resolveOutDir, scriptPathFor,
 } from './lib.mjs';
+import { countInlineNumbers } from './validate.mjs';
+import { MAX_CAPTURE_BYTES } from './exec.mjs';
 
 const OUT = join(mkdtempSync(join(tmpdir(), 'matlab-plot-test-')), 'figures');
 process.env.MATLAB_MATE_FAKE = join(import.meta.dirname, 'fake-matlab.mjs');
@@ -634,4 +637,330 @@ test('会话：批量合并执行返回逐图结果', async () => {
   assert.equal(existsSync(b.outFile), true);
   await stopSession(OUT);
   delete process.env.FAKE_MATLAB_IDLE_MS;
+});
+
+// ---------- V1.0.7 优化回归 ----------
+function startMcp(outDir, extraEnv = {}) {
+  const child = spawn(process.execPath, [join(import.meta.dirname, 'index.mjs')], {
+    env: {
+      ...process.env,
+      MATLAB_MATE_FAKE: join(import.meta.dirname, 'fake-matlab.mjs'),
+      MATLAB_MATE_SESSION: 'never',
+      MATLAB_MATE_OUTDIR: outDir,
+      ...extraEnv,
+    },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const messages = [];
+  const waiters = [];
+  let buffer = '';
+  child.stdout.on('data', (chunk) => {
+    buffer += chunk.toString('utf8');
+    let idx;
+    while ((idx = buffer.indexOf('\n')) !== -1) {
+      const line = buffer.slice(0, idx).trim();
+      buffer = buffer.slice(idx + 1);
+      if (!line) continue;
+      let msg;
+      try { msg = JSON.parse(line); } catch { continue; }
+      messages.push(msg);
+      for (let i = waiters.length - 1; i >= 0; i--) {
+        if (waiters[i].pred(msg)) { waiters.splice(i, 1)[0].resolve(msg); }
+      }
+    }
+  });
+  let nextId = 1;
+  const rpc = (method, params) => new Promise((resolveP, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => reject(new Error(`RPC timeout: ${method}`)), 15000);
+    const pred = (msg) => msg.id === id;
+    const waiter = { pred, resolve: (msg) => { clearTimeout(timer); resolveP(msg); } };
+    waiters.push(waiter);
+    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+  });
+  const waitFor = (pred, timeoutMs = 5000) => new Promise((resolveP, reject) => {
+    const found = messages.find(pred);
+    if (found) { resolveP(found); return; }
+    const timer = setTimeout(() => reject(new Error('waitFor timeout')), timeoutMs);
+    waiters.push({ pred, resolve: (msg) => { clearTimeout(timer); resolveP(msg); } });
+  });
+  const waitForNew = async (pred, timeoutMs = 5000) => {
+    const start = messages.length;
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end) {
+      const found = messages.slice(start).find(pred);
+      if (found) return found;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    throw new Error('waitForNew timeout');
+  };
+  const close = async () => {
+    child.stdin.end();
+    await Promise.race([new Promise((r) => child.on('exit', r)), new Promise((r) => setTimeout(r, 5000))]);
+    if (child.exitCode === null) child.kill();
+  };
+  return { child, rpc, waitFor, waitForNew, close, messages };
+}
+
+test('回归：CSV vector 归一化为列向量并限制系列数', () => {
+  mkdirSync(OUT, { recursive: true });
+  const csv = join(OUT, 'vector-100.csv');
+  writeFileSync(csv, Array.from({ length: 100 }, (_, i) => `${i + 1},${(i + 1) * 2}`).join('\n'), 'utf8');
+  const r = buildPlotScript({ type: 'line', data: { csv } }, OUT);
+  assert.equal(r.ok, true, r.reason);
+  assert.match(r.value.code, /yData = fileData\(:\);/);
+  assert.match(r.value.code, /size\(yData, 2\) > 64/);
+});
+
+test('回归：heatmap/surf 矩阵行数与系列数解耦', () => {
+  const z = Array.from({ length: 100 }, (_, r) => Array.from({ length: 100 }, (_, c) => r + c));
+  assert.equal(buildPlotScript({ type: 'heatmap', data: { z } }, OUT).ok, true);
+  assert.equal(buildPlotScript({ type: 'surf', data: { z } }, OUT).ok, true);
+});
+
+test('回归：深层内联数字迭代计数不溢出', () => {
+  let deep = 1;
+  for (let i = 0; i < 10000; i++) deep = [deep];
+  assert.equal(countInlineNumbers(deep), 1);
+});
+
+test('回归：一次性输出有界并标记截断', async () => {
+  process.env.FAKE_MATLAB_OUTPUT_BYTES = String(MAX_CAPTURE_BYTES + 1024);
+  const p = join(OUT, 'bounded-output.m');
+  writeFileSync(p, "disp('ok');\n", 'utf8');
+  const r = await runScript(p, { timeoutMs: 30000 });
+  delete process.env.FAKE_MATLAB_OUTPUT_BYTES;
+  assert.equal(r.stdoutTruncated, true);
+  assert.ok(r.stdout.length <= MAX_CAPTURE_BYTES + 1024);
+});
+
+test('回归：JSON-RPC envelope 严格校验且 notification 不回复', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'mp-protocol-'));
+  const m = startMcp(out);
+  await m.rpc('initialize', {});
+  const invalid = [
+    'null',
+    JSON.stringify({ jsonrpc: '2.0', id: 'bad-method', method: 7, params: {} }),
+    JSON.stringify({ id: 'missing-version', method: 'ping', params: {} }),
+    JSON.stringify({ jsonrpc: '1.0', id: 'old-version', method: 'ping', params: {} }),
+    JSON.stringify({ jsonrpc: '2.0', id: { bad: true }, method: 'ping', params: {} }),
+    JSON.stringify({ jsonrpc: '2.0', id: 'bad-params', method: 'ping', params: 7 }),
+    JSON.stringify({ method: 'ping', params: {} }),
+    JSON.stringify({ jsonrpc: '1.0', method: 'ping', params: {} }),
+    JSON.stringify({ jsonrpc: '2.0', method: 7, params: {} }),
+    JSON.stringify({ jsonrpc: '2.0', method: 'ping', params: 7 }),
+  ];
+  try {
+    for (const raw of invalid) {
+      m.child.stdin.write(raw + '\n');
+      await m.waitForNew((msg) => msg.error?.code === -32600);
+    }
+    const before = m.messages.length;
+    m.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'ping', params: {} })}\n`);
+    m.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/unknown', params: {} })}\n`);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(m.messages.length, before, 'notification 不应产生响应');
+    const ping = await m.rpc('ping', {});
+    assert.ok(ping.result);
+  } finally {
+    await m.close();
+  }
+  assert.equal(m.child.exitCode, 0);
+});
+
+test('回归：单图与批量均拒绝陈旧产物', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'mp-stale-'));
+  const file = join(out, 'stale.png');
+  writeFileSync(file, Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'));
+  const old = Date.now() - 3600000;
+  utimesSync(file, old / 1000, old / 1000);
+  const m = startMcp(out, { FAKE_MATLAB_STALE: '1' });
+  await m.rpc('initialize', {});
+  const spec = { type: 'line', name: 'stale', overwrite: true, data: { y: [1, 2] } };
+  const one = await m.rpc('tools/call', { name: 'matlab_plot', arguments: { spec } });
+  const oneJson = one.result.structuredContent;
+  assert.equal(oneJson.error, 'stale-output');
+  const many = await m.rpc('tools/call', { name: 'matlab_plot_many', arguments: { specs: [spec] } });
+  const manyJson = many.result.structuredContent;
+  assert.equal(manyJson.figures[0].error, 'stale-output');
+  const recent = join(out, 'recent.png');
+  writeFileSync(recent, Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'));
+  const recentTime = Date.now() - 500;
+  utimesSync(recent, recentTime / 1000, recentTime / 1000);
+  const recentSpec = { type: 'line', name: 'recent', overwrite: true, data: { y: [1, 2] } };
+  const recentOne = await m.rpc('tools/call', { name: 'matlab_plot', arguments: { spec: recentSpec } });
+  assert.equal(recentOne.result.structuredContent.error, 'stale-output');
+  const recentMany = await m.rpc('tools/call', { name: 'matlab_plot_many', arguments: { specs: [recentSpec] } });
+  assert.equal(recentMany.result.structuredContent.figures[0].error, 'stale-output');
+  await m.close();
+});
+
+test('回归：会话启动清理 OUT/.scripts 过期脚本', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'mp-ttl-'));
+  mkdirSync(join(out, '.scripts'), { recursive: true });
+  const oldScript = join(out, '.scripts', 'old.m');
+  writeFileSync(oldScript, '% old\n', 'utf8');
+  const old = Date.now() - 2 * 3600000;
+  utimesSync(oldScript, old / 1000, old / 1000);
+  const built = buildPlotScript({ type: 'line', name: 'ttl-new', data: { y: [1, 2] } }, out);
+  const p = scriptPathFor(out, 'ttl-new');
+  writeFileSync(p, built.value.code.replace(/%SELF_PATH%/g, p.replace(/\\/g, '/')), 'utf8');
+  const r = await execScript(p, { outDir: out, timeoutMs: 30000 });
+  assert.equal(r.result?.ok, true);
+  assert.equal(existsSync(oldScript), false);
+  await stopSession(out);
+});
+
+test('回归：fake daemon 支持 cancel 与 .run 认领标记', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'mp-fake-claim-'));
+  const prevSession = process.env.MATLAB_MATE_SESSION;
+  delete process.env.MATLAB_MATE_SESSION;
+  process.env.FAKE_MATLAB_JOB_SLEEP_MS = '1500';
+  process.env.FAKE_MATLAB_IDLE_MS = '120000';
+  const long = execInSession(out, "disp('long');", { timeoutMs: 10000 });
+  await new Promise((r) => setTimeout(r, 250));
+  const queue = join(out, '.session', 'queue');
+  assert.ok(readdirSync(queue).some((f) => f.endsWith('.run')));
+  const queued = await execInSession(out, "disp('queued');", { timeoutMs: 100 });
+  assert.equal(queued.timeout, true);
+  await long;
+  await new Promise((r) => setTimeout(r, 400));
+  const left = readdirSync(queue);
+  assert.equal(left.some((f) => /\.(job|run|cancel)$/.test(f)), false, JSON.stringify(left));
+  await stopSession(out);
+  delete process.env.FAKE_MATLAB_JOB_SLEEP_MS;
+  delete process.env.FAKE_MATLAB_IDLE_MS;
+  if (prevSession !== undefined) process.env.MATLAB_MATE_SESSION = prevSession;
+});
+
+test('回归：异步图片读回支持并发', async () => {
+  const built = buildPlotScript({ type: 'line', name: 'async-read', data: { y: [1, 2, 3] } }, OUT);
+  const p = scriptPathFor(OUT, 'async-read');
+  writeFileSync(p, built.value.code.replace(/%SELF_PATH%/g, p.replace(/\\/g, '/')), 'utf8');
+  await runScript(p, {});
+  const figs = await Promise.all(Array.from({ length: 8 }, () => readFigureAsync(OUT, 'async-read.png')));
+  assert.ok(figs.every((f) => f.mimeType === 'image/png' && f.width === 320 && f.height === 240));
+  const afterBurst = await Promise.all(Array.from({ length: 4 }, () => readFigureAsync(OUT, 'async-read.png')));
+  assert.ok(afterBurst.every((f) => f.mimeType === 'image/png'));
+});
+
+test('回归：深层非法内联输入返回 invalid-spec 而非抛异常', async () => {
+  let deep = 1;
+  for (let i = 0; i < 10000; i++) deep = [deep];
+  const specs = [
+    { type: 'line', data: { y: deep } },
+    { type: 'errorbar', data: { y: [1], err: deep } },
+    { type: 'heatmap', data: { z: deep } },
+    { type: 'boxplot', data: { groups: [deep] } },
+  ];
+  for (const spec of specs) {
+    let result;
+    assert.doesNotThrow(() => { result = buildPlotScript(spec, OUT); });
+    assert.equal(result.ok, false);
+  }
+  const out = mkdtempSync(join(tmpdir(), 'mp-deep-mcp-'));
+  const m = startMcp(out);
+  try {
+    await m.rpc('initialize', {});
+    const deepJson = '['.repeat(10000) + '1' + ']'.repeat(10000);
+    const raw = `{"jsonrpc":"2.0","id":99,"method":"tools/call","params":{"name":"matlab_plot","arguments":{"spec":{"type":"line","data":{"y":${deepJson}}},"dryRun":true}}}`;
+    m.child.stdin.write(raw + '\n');
+    const r = await m.waitForNew((msg) => msg.id === 99);
+    assert.equal(r.result.structuredContent.error, 'invalid-spec');
+  } finally {
+    await m.close();
+  }
+});
+
+test('回归：会话 stdout 同样有界并标记截断', async () => {
+  process.env.FAKE_MATLAB_SESSION_OUTPUT_BYTES = String(MAX_CAPTURE_BYTES + 1024);
+  process.env.FAKE_MATLAB_IDLE_MS = '120000';
+  const built = buildPlotScript({ type: 'line', name: 'session-bounded', data: { y: [1, 2] } }, OUT);
+  const p = scriptPathFor(OUT, 'session-bounded');
+  writeFileSync(p, built.value.code.replace(/%SELF_PATH%/g, p.replace(/\\/g, '/')), 'utf8');
+  const r = await execScript(p, { outDir: OUT, timeoutMs: 30000 });
+  assert.equal(r.mode, 'session');
+  assert.equal(r.stdoutTruncated, true);
+  assert.ok(r.stdout.length <= MAX_CAPTURE_BYTES + 1024);
+  await stopSession(OUT);
+  delete process.env.FAKE_MATLAB_SESSION_OUTPUT_BYTES;
+  delete process.env.FAKE_MATLAB_IDLE_MS;
+});
+
+test('回归：超大会话结果在读取前被拒绝', async () => {
+  process.env.FAKE_MATLAB_SESSION_OUTPUT_BYTES = String(16 * 1024 * 1024);
+  process.env.FAKE_MATLAB_IDLE_MS = '120000';
+  const r = await execInSession(OUT, "disp('too-large');", { timeoutMs: 30000 });
+  assert.equal(r.error, 'session-output-too-large');
+  assert.equal(r.outputTruncated, true);
+  assert.equal(r.output.length, 0);
+  await stopSession(OUT);
+  delete process.env.FAKE_MATLAB_SESSION_OUTPUT_BYTES;
+  delete process.env.FAKE_MATLAB_IDLE_MS;
+});
+
+test('回归：JSON 多维矩阵保持点数×系列方向', () => {
+  mkdirSync(OUT, { recursive: true });
+  const json = join(OUT, 'nested-matrix.json');
+  writeFileSync(json, JSON.stringify({ y: [[1, 2, 3], [4, 5, 6]] }), 'utf8');
+  const r = buildPlotScript({ type: 'line', data: { json } }, OUT);
+  assert.equal(r.ok, true, r.reason);
+  assert.match(r.value.code, /yData = double\(jsonPayload\.y\);/);
+  assert.doesNotMatch(r.value.code, /jsonPayload\.y\(:\)/);
+});
+
+test('回归：并发同名调用自动分配不同名称', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'mp-same-name-'));
+  const m = startMcp(out, { MATLAB_MATE_SESSION: 'always', FAKE_MATLAB_IDLE_MS: '120000' });
+  try {
+    await m.rpc('initialize', {});
+    const a = { type: 'line', name: 'same', title: 'FIRST_SPEC', data: { y: [1, 2, 3] } };
+    const b = { type: 'line', name: 'same', title: 'SECOND_SPEC', data: { y: [3, 2, 1] } };
+    const [ra, rb] = await Promise.all([
+      m.rpc('tools/call', { name: 'matlab_plot', arguments: { spec: a } }),
+      m.rpc('tools/call', { name: 'matlab_plot', arguments: { spec: b } }),
+    ]);
+    const names = [ra.result.structuredContent.name, rb.result.structuredContent.name].sort();
+    assert.deepEqual(names, ['same', 'same-2']);
+    const scripts = readdirSync(join(out, '.scripts')).filter((f) => f.endsWith('.m')).map((f) => readFileSync(join(out, '.scripts', f), 'utf8'));
+    assert.ok(scripts.some((s) => s.includes('FIRST_SPEC')));
+    assert.ok(scripts.some((s) => s.includes('SECOND_SPEC')));
+  } finally {
+    await m.close();
+  }
+});
+
+test('回归：SVG 完整性校验拒绝 HTML 伪文件', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'mp-bad-svg-'));
+  const m = startMcp(out, { FAKE_MATLAB_BAD_SVG: '1', MATLAB_MATE_SESSION: 'never' });
+  try {
+    await m.rpc('initialize', {});
+    const r = await m.rpc('tools/call', { name: 'matlab_plot', arguments: { spec: { type: 'line', name: 'bad-svg', format: 'svg', data: { y: [1, 2] } } } });
+    assert.equal(r.result.structuredContent.error, 'invalid-output');
+  } finally {
+    await m.close();
+  }
+});
+
+test('回归：一次性模式同样清理过期脚本', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'mp-oneshot-ttl-'));
+  mkdirSync(join(out, '.scripts'), { recursive: true });
+  const old = join(out, '.scripts', 'old.m');
+  writeFileSync(old, '% old\n', 'utf8');
+  const t = Date.now() - 2 * 3600000;
+  utimesSync(old, t / 1000, t / 1000);
+  const m = startMcp(out, { MATLAB_MATE_SESSION: 'never' });
+  try {
+    await m.rpc('initialize', {});
+    await m.rpc('tools/call', { name: 'matlab_plot', arguments: { spec: { type: 'line', name: 'new', data: { y: [1, 2] } } } });
+    assert.equal(existsSync(old), false);
+  } finally {
+    await m.close();
+  }
+});
+
+test('回归：超大 sidecar 不被全量读取', () => {
+  const p = scriptPathFor(OUT, 'huge-sidecar');
+  writeFileSync(`${p}.result.json`, 'x'.repeat(1024 * 1024 + 1), 'utf8');
+  assert.equal(readSidecar(p), null);
 });

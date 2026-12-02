@@ -12,6 +12,7 @@ const WIN_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 export const PLOT_FORMATS = ['png', 'pdf', 'svg', 'jpg', 'fig'];
 export const MAX_SERIES_POINTS = 200000;   // 单系列点数上限，超出引导用 CSV/降采样
 export const MAX_SERIES_COUNT = 64;
+export const MAX_MATRIX_ROWS = 4096;       // heatmap/surf 矩阵行数上限，与系列数解耦
 export const MAX_TOTAL_NUMBERS = 500000;   // 全部内联数字总量上限（防巨型 .m）
 export const MAX_STR_ITEM = 500;           // 单个字符串字段（图例/标签）长度上限
 export const MAX_CSV_BYTES = 64 * 1024 * 1024;
@@ -63,16 +64,19 @@ export function toNumVector(v, what = 'data') {
   const out = [];
   for (let i = 0; i < v.length; i++) {
     const n = v[i];
-    if (typeof n !== 'number' || !Number.isFinite(n)) return fail(`${what}[${i}] 不是有限数字：${JSON.stringify(n)}`);
+    if (typeof n !== 'number' || !Number.isFinite(n)) {
+      const shown = typeof n === 'string' ? JSON.stringify(n) : (Array.isArray(n) ? 'array' : String(n));
+      return fail(`${what}[${i}] 不是有限数字：${shown}`);
+    }
     out.push(n);
   }
   return ok(out);
 }
 
 /** 二维数值矩阵（行=系列或行=矩阵行，依图形而定）：统一校验 */
-export function toNumMatrix(v, what = 'data') {
+export function toNumMatrix(v, what = 'data', maxRows = MAX_SERIES_COUNT) {
   if (!isPlainArray(v) || v.length === 0) return fail(`${what} 必须是非空数组`);
-  if (v.length > MAX_SERIES_COUNT) return fail(`${what} 最多 ${MAX_SERIES_COUNT} 行/系列`);
+  if (v.length > maxRows) return fail(`${what} 最多 ${maxRows} 行`);
   const rows = [];
   const cols = v[0].length;
   for (let i = 0; i < v.length; i++) {
@@ -97,11 +101,18 @@ export function toStrVector(v, what = 'labels') {
   return ok(v);
 }
 
-/** 递归统计 spec.data 中的内联数字总量（防 64 系列 × 20 万点的巨型脚本） */
+/** 迭代统计 spec.data 中的内联数字总量，避免深层 JSON 触发调用栈溢出。 */
 export function countInlineNumbers(v) {
-  if (typeof v === 'number') return 1;
-  if (Array.isArray(v)) return v.reduce((s, x) => s + countInlineNumbers(x), 0);
-  return 0;
+  let count = 0;
+  const stack = [v];
+  while (stack.length) {
+    const item = stack.pop();
+    if (typeof item === 'number') count++;
+    else if (Array.isArray(item)) {
+      for (let i = 0; i < item.length; i++) stack.push(item[i]);
+    }
+  }
+  return count;
 }
 
 /** CSV 数据文件：必须存在、是普通文件、体量受限；返回绝对路径 */

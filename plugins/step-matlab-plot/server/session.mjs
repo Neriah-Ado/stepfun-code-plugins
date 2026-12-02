@@ -25,11 +25,19 @@ const SCRIPT_TTL_MS = 3600000;        // 启动时清理 1 小时前的生成脚
 const LOG_TTL_MS = 86400000;          // 启动时清理 1 天前的 daemon 日志
 const DEFAULT_IDLE_MS = 300000;       // 默认空闲回收 5 min（重建成本实测 ~10s）
 const SERVER_ALIVE_STALE_MS = 90000;  // daemon 侧看门狗：server-alive 超过此值即退出
+const MAX_SESSION_OUTPUT_BYTES = 8 * 1024 * 1024;
+const MAX_SESSION_RESULT_BYTES = MAX_SESSION_OUTPUT_BYTES + 64 * 1024;
 const isWin = process.platform === 'win32';
+
+function boundSessionOutput(text) {
+  const buf = Buffer.from(String(text ?? ''), 'utf8');
+  if (buf.length <= MAX_SESSION_OUTPUT_BYTES) return { text: buf.toString('utf8'), truncated: false };
+  return { text: buf.subarray(buf.length - MAX_SESSION_OUTPUT_BYTES).toString('utf8'), truncated: true };
+}
 
 function sessionDirs(outDir) {
   const base = join(outDir, '.session');
-  return { base, queue: join(base, 'queue'), results: join(base, 'results'), scripts: join(base, 'scripts'), logs: join(base, 'logs') };
+  return { base, queue: join(base, 'queue'), results: join(base, 'results'), scripts: join(base, 'scripts'), logs: join(base, 'logs'), scriptsRoot: join(outDir, '.scripts') };
 }
 
 function ensureDirs(outDir) {
@@ -125,6 +133,7 @@ function scpProcessJob(jobPath, resultDir, sessionDir)
 % 作业整体容错：任何失败都写成结果文件，绝不让 daemon 崩溃
 [~, scpStem] = fileparts(jobPath);
 scpOut = '';
+scpOutputTruncated = false;
 scpErr = '';
 scpOk = true;
 scpCode = 0;
@@ -151,6 +160,11 @@ if scpOk
       % run() 仍执行旧内容（同名重画会静默返回旧图）
       clear functions;
       scpOut = evalc(scpPayload.code);
+      % 会话输出同样必须有界；保留尾部，避免 evalc 结果 JSON 无界膨胀。
+      if numel(scpOut) > 2097152
+        scpOut = scpOut(end-2097151:end);
+        scpOutputTruncated = true;
+      end
     catch scpErrInfo
       scpOk = false;
       scpCode = 1;
@@ -164,7 +178,7 @@ if scpOk
   end
 end
 scpResult = struct('id', scpId, 'ok', scpOk, 'output', scpOut, ...
-  'exitCode', scpCode, 'error', scpErr);
+  'outputTruncated', scpOutputTruncated, 'exitCode', scpCode, 'error', scpErr);
 scpTmp = fullfile(resultDir, [scpStem '.tmp']);
 scpFid = fopen(scpTmp, 'w');
 fwrite(scpFid, jsonencode(scpResult), 'char');
@@ -207,13 +221,21 @@ function sweepStale(dirs) {
   };
   sweepDir(dirs.results, RESULT_MAX_AGE_MS, ['.res']);
   sweepDir(dirs.scripts, SCRIPT_TTL_MS, ['.m']);
+  // 实际绘图脚本位于 OUT/.scripts；仅清理 .session/scripts 会长期线性占盘。
+  sweepDir(dirs.scriptsRoot, SCRIPT_TTL_MS, ['.m', '.result.json']);
   sweepDir(dirs.logs, LOG_TTL_MS, ['.log']);
 }
 
 function stateFromProc(proc, outDir, dirs, logFile, fake) {
   const state = { proc, dirs, outDir, logFile, fake, seq: 0, dead: false };
+  let logBytes = 0;
   const append = (chunk) => {
-    try { appendFileSync(logFile, String(chunk)); } catch { /* 忽略 */ }
+    if (logBytes >= 16 * 1024 * 1024) return;
+    try {
+      const text = String(chunk);
+      logBytes += Buffer.byteLength(text);
+      appendFileSync(logFile, text);
+    } catch { /* 忽略 */ }
   };
   proc.stdout?.on('data', append);
   proc.stderr?.on('data', append);
@@ -361,9 +383,19 @@ export async function execInSession(outDir, code, { timeoutMs = 300000, env = pr
   while (Date.now() < deadline) {
     if (existsSync(resPath)) {
       let parsed = null;
-      try { parsed = JSON.parse(readFileSync(resPath, 'utf8')); } catch { parsed = null; }
+      try {
+        const st = statSync(resPath);
+        if (st.size > MAX_SESSION_RESULT_BYTES) {
+          try { unlinkSync(resPath); } catch { /* 忽略 */ }
+          return { ok: false, error: 'session-output-too-large', output: '', outputTruncated: true };
+        }
+        parsed = JSON.parse(readFileSync(resPath, 'utf8'));
+      } catch { parsed = null; }
       if (parsed && parsed.id === id) {
         try { unlinkSync(resPath); } catch { /* 忽略 */ }
+        const bounded = boundSessionOutput(parsed.output ?? '');
+        parsed.output = bounded.text;
+        parsed.outputTruncated = Boolean(parsed.outputTruncated) || bounded.truncated;
         return parsed;
       }
       // 不是本作业的结果（投毒/串话）：保留文件不动，继续等

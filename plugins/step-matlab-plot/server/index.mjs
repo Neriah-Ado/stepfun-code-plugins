@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 /**
- * step-matlab-plot MCP server v1.0.6（stdio JSON-RPC，零依赖；协议与 @modelcontextprotocol/sdk 兼容）。
+ * step-matlab-plot MCP server v1.0.8（stdio JSON-RPC，零依赖；协议与 @modelcontextprotocol/sdk 兼容）。
  * 工具：matlab_env / matlab_plot_types / matlab_plot / matlab_plot_many / matlab_run / matlab_figure_ls / matlab_figure_read。
  * 安全：matlab_run 默认 dry-run，confirm=true 才执行（G3）；图表名/路径白名单（C-05）；
  *       长输出尾截断（C5）；MATLAB 缺失给安装指引。
  * 环境变量：MATLAB_MATE_BIN / MATLAB_MATE_ROOT / MATLAB_MATE_OUTDIR / MATLAB_MATE_FAKE（测试缝）。
  */
 import { createInterface } from 'node:readline';
-import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, statSync, openSync, readSync, closeSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   PLOT_TYPES, buildPlotScript, validateSpec,
   INSTALL_GUIDANCE, matlabEnv, runScript, execScript, cleanupSidecars, readSidecar, classifyMatlabError,
-  ensureDir, scriptPathFor, listFigures, readFigure,
+  ensureDir, scriptPathFor, listFigures, readFigureAsync,
   resolveOutDir, isConfirmed, MAX_CODE_CHARS, resetSessions, stopAllSessionsSync,
   assertFigureName,
 } from './lib.mjs';
@@ -22,6 +22,19 @@ const VERSION = JSON.parse(readFileSync(join(PLUGIN_DIR, 'step.plugin.json'), 'u
 const DEFAULT_OUTDIR = join(PLUGIN_DIR, 'figures');
 const MAX_BATCH_CODE_CHARS = 8000000;   // 批量生成代码聚合上限（8MB）
 const DRYRUN_CODE_MAX = 50000;          // dryRun 回传代码截断阈值
+const nameReservations = new Map();     // outDir -> 正在执行的图表名，防止并发同名互相覆盖
+
+function reserveName(outDir, name) {
+  let set = nameReservations.get(outDir);
+  if (!set) nameReservations.set(outDir, set = new Set());
+  set.add(name);
+}
+function releaseName(outDir, name) {
+  const set = nameReservations.get(outDir);
+  if (!set) return;
+  set.delete(name);
+  if (!set.size) nameReservations.delete(outDir);
+}
 
 function outDirOrGuidance() {
   const r = resolveOutDir(process.env, DEFAULT_OUTDIR);
@@ -29,28 +42,47 @@ function outDirOrGuidance() {
   return { ok: true, dir: ensureDir(r.value) };
 }
 
-// C5：长输出只保留尾部 N 行
-function tailLines(text, max = 200) {
+// C5：长输出只保留尾部 N 行，并限制单行与总字符数。
+function tailLines(text, max = 200, maxChars = 200000, maxLineChars = 10000) {
   const lines = String(text ?? '').split('\n');
   while (lines.length && lines.at(-1) === '') lines.pop();
+  let truncated = lines.length > max;
   const slice = lines.slice(-max);
-  return { truncated: lines.length > max, lines: slice };
+  const kept = [];
+  let used = 0;
+  for (let i = slice.length - 1; i >= 0; i--) {
+    let line = slice[i];
+    if (line.length > maxLineChars) {
+      line = `${line.slice(0, maxLineChars)}…[单行已截断]`;
+      truncated = true;
+    }
+    const remaining = maxChars - used;
+    if (line.length > remaining) {
+      kept.unshift(line.slice(0, Math.max(0, remaining)) + '…[输出已截断]');
+      truncated = true;
+      break;
+    }
+    kept.unshift(line);
+    used += line.length + 1;
+  }
+  return { truncated, lines: kept };
 }
 
 // 防覆盖：已存在且未声明 overwrite 时自动追加 -2/-3…
 // taken：本批次已占用的名字（批内同名也要去重，否则后写的脚本会覆盖先写的）。
 // 探测优先：先用 existsSync/白名单找到可用名，最后只构建一次——避免同名冲突时
 // 99 次全量重建（实测 200k 点 spec 最坏 ~1.1s → ~12ms）。
-function uniqueBuild(spec, outDir, taken = null) {
+function uniqueBuild(spec, outDir, taken = null, reserve = false) {
   const base = typeof spec?.name === 'string' && spec.name.trim() ? spec.name.trim() : 'figure';
   const fmt = (typeof spec?.format === 'string' && spec.format.trim() ? spec.format.trim().toLowerCase() : 'png');
+  const reserved = reserve ? nameReservations.get(outDir) : null;
   let chosen = null;
   for (let i = 1; i <= 99; i++) {
     const candidate = i === 1 ? base : `${base}-${i}`;
     const nameCheck = assertFigureName(candidate, fmt);
     if (!nameCheck.ok) break; // 候选名非法（如超长）→ 交给最终 build 报错
     const finalName = nameCheck.value;
-    const clash = taken ? taken.has(finalName) : false;
+    const clash = Boolean(taken?.has(finalName) || reserved?.has(finalName));
     const outFile = `${outDir.replace(/\\/g, '/')}/${finalName}.${fmt}`;
     if ((!existsSync(outFile) && !clash) || (spec.overwrite === true && !clash)) {
       chosen = { ...spec, name: finalName };
@@ -59,11 +91,12 @@ function uniqueBuild(spec, outDir, taken = null) {
   }
   const built = buildPlotScript(chosen ?? { ...spec, name: base }, outDir);
   if (!built.ok) return built;
-  if (!chosen && spec.overwrite !== true) {
-    // 99 个候选名全被占用：显式报错，绝不静默覆盖
-    return { ok: false, reason: `输出文件名 ${base} 及 ${base}-2…${base}-99 均已存在；请改名或显式 overwrite: true` };
+  if (!chosen) {
+    // 99 个候选名全被占用或被并发占用：显式报错，绝不静默覆盖。
+    return { ok: false, reason: `输出文件名 ${base} 及 ${base}-2…${base}-99 均已存在或被并发占用；请改名或稍后重试` };
   }
   if (taken) taken.add(built.value.name);
+  if (reserve) reserveName(outDir, built.value.name);
   return built;
 }
 
@@ -127,35 +160,50 @@ function writeScript(scriptPath, code) {
   writeFileSync(scriptPath, code.replace(/%SELF_PATH%/g, () => selfPath), 'utf8');
 }
 
-// 产物校验：非空 + 魔数与格式相符（防双 daemon 竞争产出 0 字节却被报 ok:true）
+const MAX_VERIFY_OUTPUT_BYTES = 256 * 1024 * 1024;
+
+// 产物校验：非空 + 魔数与格式相符；只读取文件头，避免为大文件分配等量内存。
 function verifyOutput(file, format) {
+  let fd = null;
   try {
     const st = statSync(file);
     if (!st.isFile() || st.size === 0) return { ok: false, reason: 'empty-output' };
-    const magic = readFileSync(file).subarray(0, 4).toString('hex');
-    const expect = { png: '89504e47', jpg: 'ffd8ff', svg: '3c', pdf: '25504446', fig: '4d41544c' }[format];
-    // svg 允许 <?xml 与 <svg 两种起始；其余按 hex 前缀比较
-    const svgOk = format === 'svg' && (magic.startsWith('3c3f') || magic.startsWith('3c73'));
+    if (st.size > MAX_VERIFY_OUTPUT_BYTES) return { ok: false, reason: 'output-too-large' };
+    fd = openSync(file, 'r');
+    const head = Buffer.alloc(8);
+    const bytes = readSync(fd, head, 0, head.length, 0);
+    const magic = head.subarray(0, bytes).toString('hex');
+    const expect = { png: '89504e47', jpg: 'ffd8ff', svg: '3c3f786d', pdf: '25504446', fig: '4d41544c' }[format];
+    // svg 允许 <?xml 与 <svg 两种起始；拒绝 <html 等伪 SVG。
+    const svgOk = format === 'svg' && magic.startsWith('3c737667');
     if (expect && !magic.startsWith(expect) && !svgOk) return { ok: false, reason: 'magic-mismatch:' + format + ':' + magic };
     return { ok: true, bytes: st.size };
   } catch (e) {
     return { ok: false, reason: String(e?.message ?? e) };
+  } finally {
+    if (fd !== null) { try { closeSync(fd); } catch { /* 忽略 */ }
+    }
   }
 }
 
 async function handlePlot(args) {
   const out = outDirOrGuidance();
   if (out.error) return out;
-  const built = uniqueBuild(args?.spec, out.dir);
+  const built = uniqueBuild(args?.spec, out.dir, null, args?.dryRun !== true);
   if (!built.ok) return { error: 'invalid-spec', reason: built.reason };
   const { code, outFile, name, format, type } = built.value;
   if (args?.dryRun === true) {
     return { dryRun: true, type, name, format, outFile, code: truncateCode(code), codeLength: code.length, codeTruncated: code.length > DRYRUN_CODE_MAX, warnings: built.value.warnings ?? [] };
   }
   const scriptPath = scriptPathFor(out.dir, name);
-  writeScript(scriptPath, code);
   const startedAt = Date.now();
-  const run = await execScript(scriptPath, { outDir: out.dir });
+  let run;
+  try {
+    writeScript(scriptPath, code);
+    run = await execScript(scriptPath, { outDir: out.dir });
+  } finally {
+    releaseName(out.dir, name);
+  }
   if (run.error === 'matlab-not-found') return { error: 'matlab-not-found', guidance: run.guidance };
   if (run.timedOut) return { error: 'timeout', name, format, outFile, message: run.message, script: scriptPath };
   const res = run.result;
@@ -170,7 +218,7 @@ async function handlePlot(args) {
   const st = statSync(outFile);
   // 产物新鲜度：文件必须是本次执行写入的（mtime 不早于开始时刻）。
   // 否则预置的同名文件会让"无 RESULT 的异常协议路径"被报成 ok:true（假成功）。
-  if (st.mtimeMs < startedAt - 2000 && res?.ok !== true) {
+  if (st.mtimeMs < startedAt) {
     return { error: 'stale-output', name, format, outFile, mode: run.mode, reason: '输出文件未被本次执行更新（可能是预置文件）；请检查 MATLAB 执行结果', script: scriptPath };
   }
   const verified = verifyOutput(outFile, format);
@@ -190,14 +238,18 @@ async function handleRun(args) {
   if (!isConfirmed(args?.confirm)) {
     return { dryRun: true, code, message: 'dry-run：以上 MATLAB 代码不会被执行。确认无误后以 confirm=true 重新调用（任意 MATLAB 代码等同本机代码执行，请先人工审阅）。' };
   }
-  const scriptPath = scriptPathFor(out.dir, `run-${Date.now().toString(36)}`);
+  const scriptPath = scriptPathFor(out.dir, `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
   writeFileSync(scriptPath, code, 'utf8');
   const run = await runScript(scriptPath, { timeoutMs: args?.timeoutMs });
   if (run.error === 'matlab-not-found') return { error: 'matlab-not-found', guidance: run.guidance };
   if (run.timedOut) return { error: 'timeout', script: scriptPath, message: run.message };
   const stdout = tailLines(run.stdout, 200);
   const stderr = tailLines(run.stderr, 200);
-  const payload = { exitCode: run.exitCode, script: scriptPath, stdout: stdout.lines, stdoutTruncated: stdout.truncated, stderr: stderr.lines, stderrTruncated: stderr.truncated };
+  const payload = {
+    exitCode: run.exitCode, script: scriptPath,
+    stdout: stdout.lines, stdoutTruncated: stdout.truncated || Boolean(run.stdoutTruncated),
+    stderr: stderr.lines, stderrTruncated: stderr.truncated || Boolean(run.stderrTruncated),
+  };
   if (run.exitCode !== 0) {
     const cls = classifyMatlabError(`${run.stdout}\n${run.stderr}`);
     return { ...payload, error: 'matlab-error', pattern: cls.id, cause: cls.cause, action: cls.action };
@@ -214,13 +266,16 @@ async function handlePlotMany(args) {
   if (specs.length > 20) return { error: 'too-many-specs', reason: '单批最多 20 张图' };
   const built = [];
   const taken = new Set();
+  const reserve = args?.dryRun !== true;
+  const releaseBuilt = () => { for (const b of built) releaseName(out.dir, b.name); };
   let totalCodeChars = 0;
   for (let i = 0; i < specs.length; i++) {
-    const b = uniqueBuild(specs[i], out.dir, taken);
-    if (!b.ok) return { error: 'invalid-spec', index: i, reason: b.reason };
+    const b = uniqueBuild(specs[i], out.dir, taken, reserve);
+    if (!b.ok) { releaseBuilt(); return { error: 'invalid-spec', index: i, reason: b.reason }; }
     totalCodeChars += b.value.code.length;
     // 边生成边判定：超限立即返回，避免为超大批付完全部构建成本
     if (totalCodeChars > MAX_BATCH_CODE_CHARS) {
+      releaseBuilt();
       return { error: 'batch-too-large', index: i, reason: `批量生成代码合计已超 ${MAX_BATCH_CODE_CHARS} 字符（第 ${i + 1} 张后 ${totalCodeChars}）；请分批调用` };
     }
     built.push(b.value);
@@ -229,21 +284,28 @@ async function handlePlotMany(args) {
     return { dryRun: true, figures: built.map((b) => ({ name: b.name, type: b.type, format: b.format, outFile: b.outFile, code: truncateCode(b.code), warnings: b.warnings ?? [] })) };
   }
   // 逐图写脚本（%SELF_PATH% 已替换），再合并为一次执行
-  const scriptPaths = built.map((b) => {
-    const p = scriptPathFor(out.dir, b.name);
-    writeScript(p, b.code);
-    return p;
-  });
-  const combinedPath = scriptPathFor(out.dir, `batch-${Date.now().toString(36)}`);
-  const combined = scriptPaths
-    .map((p) => `run('${p.replace(/\\/g, '/').replace(/'/g, "''")}');`)
-    .join('\n');
-  writeScript(combinedPath, combined);
-  const run = await execScript(combinedPath, { outDir: out.dir });
+  let scriptPaths = [];
+  const combinedPath = scriptPathFor(out.dir, `batch-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
+  const startedAt = Date.now();
+  let run;
+  try {
+    scriptPaths = built.map((b) => {
+      const p = scriptPathFor(out.dir, b.name);
+      writeScript(p, b.code);
+      return p;
+    });
+    const combined = scriptPaths
+      .map((p) => `run('${p.replace(/\\/g, '/').replace(/'/g, "''")}');`)
+      .join('\n');
+    writeScript(combinedPath, combined);
+    run = await execScript(combinedPath, { outDir: out.dir });
+  } finally {
+    releaseBuilt();
+  }
   if (run.error === 'matlab-not-found') return { error: 'matlab-not-found', guidance: run.guidance };
   // 逐图 sidecar 兜底：RESULT 行丢失时（如 daemon 输出缓冲）仍能拿到每图结果；
   // 超时路径也走同一汇总——已落盘的图照常汇报，不丢结果
-  const collected = collectFigures(built, scriptPaths, run);
+  const collected = collectFigures(built, scriptPaths, run, startedAt);
   cleanupSidecars(scriptPaths);
   if (run.timedOut) {
     return { mode: run.mode, error: 'timeout', message: run.message, figures: collected.figures, okCount: collected.okCount, total: collected.total };
@@ -259,7 +321,7 @@ function truncateCode(code) {
 }
 
 /** 汇总逐图结果：RESULT 行 → sidecar 兜底 → 文件存在性；失败图带诊断与定位信息 */
-function collectFigures(built, scriptPaths, run) {
+function collectFigures(built, scriptPaths, run, startedAt = Date.now()) {
   const sidecarResults = new Map();
   for (const p of scriptPaths ?? []) {
     const sc = readSidecar(p);
@@ -294,6 +356,12 @@ function collectFigures(built, scriptPaths, run) {
       figures.push({ name: b.name, type: b.type, error: 'invalid-output', outFile: b.outFile, reason: verified.reason, script });
       return;
     }
+    let st;
+    try { st = statSync(b.outFile); } catch { st = null; }
+    if (!st || st.mtimeMs < startedAt) {
+      figures.push({ name: b.name, type: b.type, error: 'stale-output', outFile: b.outFile, script, reason: '输出文件未被本次批量作业更新' });
+      return;
+    }
     figures.push({ name: b.name, type: b.type, ok: true, file: b.outFile, bytes: verified.bytes, analyzer: res?.analyzer ?? null, warnings: b.warnings ?? [] });
   });
   return { figures, okCount: figures.filter((f) => f.ok).length, total: figures.length };
@@ -322,7 +390,7 @@ async function handleCall(name, args) {
     case 'matlab_figure_read': {
       const out = outDirOrGuidance();
       if (out.error) return out;
-      const fig = readFigure(out.dir, args?.name);
+      const fig = await readFigureAsync(out.dir, args?.name);
       if (fig.error) return fig;
       if (fig.format === 'png' || fig.format === 'jpg' || fig.format === 'svg') {
         return { image: { file: fig.file, mimeType: fig.mimeType, data: fig.data, bytes: fig.bytes, width: fig.width ?? null, height: fig.height ?? null }, text: `图表 ${fig.file}（${fig.bytes} 字节${fig.width ? `，${fig.width}×${fig.height}` : ''}）` };
@@ -335,7 +403,13 @@ async function handleCall(name, args) {
 }
 
 const rl = createInterface({ input: process.stdin });
+const MAX_INFLIGHT_CALLS = 32;
+let inflightCalls = 0;
 const send = (msg) => process.stdout.write(`${JSON.stringify(msg)}\n`);
+const writeStdout = (text) => new Promise((resolveP) => {
+  if (process.stdout.write(text)) resolveP();
+  else process.stdout.once('drain', resolveP);
+});
 
 // server 退出时清理会话 daemon，避免残留 MATLAB 进程。
 // 注意：resetSessions 是异步的（stop 文件 + taskkill 进程树），必须等它完成再退出，
@@ -361,46 +435,69 @@ rl.on('line', async (line) => {
     send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
     return;
   }
-  const { id, method, params } = req;
+  if (!req || typeof req !== 'object' || Array.isArray(req)) {
+    send({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } });
+    return;
+  }
+  const hasId = Object.hasOwn(req, 'id');
+  const id = req.id;
+  const reply = (msg) => { if (hasId) send(msg); };
+  const validId = id === undefined || id === null || typeof id === 'string' || typeof id === 'number';
+  if (req.jsonrpc !== '2.0' || !validId || typeof req.method !== 'string' ||
+      (req.params !== undefined && (req.params === null || typeof req.params !== 'object'))) {
+    send({ jsonrpc: '2.0', id: validId ? id ?? null : null, error: { code: -32600, message: 'Invalid Request' } });
+    return;
+  }
+  const { method, params } = req;
   if (method === 'initialize') {
-    send({ jsonrpc: '2.0', id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'step-matlab-plot', version: VERSION } } });
+    reply({ jsonrpc: '2.0', id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'step-matlab-plot', version: VERSION } } });
     return;
   }
   if (method?.startsWith('notifications/')) return;
   if (method === 'ping') {
-    send({ jsonrpc: '2.0', id, result: {} });
+    reply({ jsonrpc: '2.0', id, result: {} });
     return;
   }
   if (method === 'tools/list') {
-    send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
+    reply({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
     return;
   }
   if (method === 'tools/call') {
-    let result;
+    if (inflightCalls >= MAX_INFLIGHT_CALLS) {
+      reply({ jsonrpc: '2.0', id, error: { code: -32000, message: 'Server busy: too many inflight tool calls' } });
+      return;
+    }
+    inflightCalls++;
     try {
-      result = await handleCall(params?.name, params?.arguments);
-    } catch (err) {
-      // 防御性兜底：任何未预期异常都不能打垮 server 进程
-      send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({ error: 'internal-error', message: String(err?.message ?? err) }) }], isError: true } });
+      let result;
+      try {
+        result = await handleCall(params?.name, params?.arguments);
+      } catch (err) {
+        // 防御性兜底：任何未预期异常都不能打垮 server 进程
+        reply({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({ error: 'internal-error', message: String(err?.message ?? err) }) }], isError: true } });
+        return;
+      }
+      if (result === null) {
+        reply({ jsonrpc: '2.0', id, error: { code: -32602, message: `Unknown tool: ${params?.name}` } });
+        return;
+      }
+      if (result?.error === 'matlab-not-found') {
+        reply({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: result.guidance ?? INSTALL_GUIDANCE }], isError: true } });
+        return;
+      }
+      if (result?.image) {
+        // 手工拼 JSON：base64 字符集 [A-Za-z0-9+/=] 与固定 mimeType 无需转义，
+        // 省掉 JSON.stringify 对 35MB 串的整份复制（峰值内存 ~95MB → ~60MB）
+        const img = result.image;
+        const dim = img.width ? `,"width":${img.width},"height":${img.height}` : '';
+        await writeStdout(`{"jsonrpc":"2.0","id":${JSON.stringify(id)},"result":{"content":[{"type":"image","data":"${img.data}","mimeType":"${img.mimeType}"},{"type":"text","text":${JSON.stringify(result.text)}}],"structuredContent":{"file":${JSON.stringify(img.file)},"format":"${img.mimeType}","bytes":${img.bytes}${dim}}}}\n`);
+        return;
+      }
+      reply({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result } });
       return;
+    } finally {
+      inflightCalls--;
     }
-    if (result === null) {
-      send({ jsonrpc: '2.0', id, error: { code: -32602, message: `Unknown tool: ${params?.name}` } });
-      return;
-    }
-    if (result?.error === 'matlab-not-found') {
-      send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: result.guidance ?? INSTALL_GUIDANCE }], isError: true } });
-      return;
-    }
-    if (result?.image) {
-      // 手工拼 JSON：base64 字符集 [A-Za-z0-9+/=] 与固定 mimeType 无需转义，
-      // 省掉 JSON.stringify 对 35MB 串的整份复制（峰值内存 ~95MB → ~60MB）
-      const img = result.image;
-      const dim = img.width ? `,"width":${img.width},"height":${img.height}` : '';
-      process.stdout.write(`{"jsonrpc":"2.0","id":${JSON.stringify(id)},"result":{"content":[{"type":"image","data":"${img.data}","mimeType":"${img.mimeType}"},{"type":"text","text":${JSON.stringify(result.text)}}],"structuredContent":{"file":${JSON.stringify(img.file)},"format":"${img.mimeType}","bytes":${img.bytes}${dim}}}}\n`);
-      return;
-    }    send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result } });
-    return;
   }
-  send({ jsonrpc: '2.0', id: id ?? null, error: { code: -32601, message: `Method not found: ${method}` } });
+  reply({ jsonrpc: '2.0', id: id ?? null, error: { code: -32601, message: `Method not found: ${method}` } });
 });

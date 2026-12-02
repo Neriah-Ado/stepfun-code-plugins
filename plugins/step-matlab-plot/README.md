@@ -26,9 +26,9 @@
 
 ## 安装（StepCode 客户端）
 
-1. 获取插件包 `step-matlab-plot-1.0.6.zip`。
+1. 获取插件包 `step-matlab-plot-1.0.8.zip`。
 2. 在 StepCode 客户端打开 **Plugins → New → Import plugin**。
-3. 选择 ZIP，等待导入完成；在插件管理中确认名称为 `Step MATLAB Plot`、版本为 `1.0.6`。
+3. 选择 ZIP，等待导入完成；在插件管理中确认名称为 `Step MATLAB Plot`、版本为 `1.0.8`。
 4. 新建对话，选择 `/matlab-plot` 命令或 `matlab-plot` skill，发送下面的试用任务。
 
 > ZIP 内只包含一个插件根目录 `step-matlab-plot/`。导入不会覆盖已安装的同名插件；如需替换，请先在客户端备份配置并按界面提示处理。
@@ -103,6 +103,9 @@ node server/real-mcp-check.mjs
 
 # 14) V1.0.5 真实 MATLAB 120 轮复杂仿真与绘图（12 类 × 10 轮）
 node server/real-120-sim-check.mjs
+
+# 15) V1.0.8 优化专项真机验收（CSV/JSON/heatmap/超时/输出截断/异步读回）
+node server/real-optimization-check.mjs
 ```
 
 产物写入 `figures/`（脚本在 `figures/.scripts/`，会话 spool 在 `figures/.session/`）。
@@ -180,6 +183,7 @@ step-matlab-plot/
 │   ├── real-110-check.mjs   # V1.0.4 真机 110 轮性能轮询
 │   ├── real-mcp-check.mjs   # V1.0.4 MCP 真机出图与读回校验
 │   ├── real-120-sim-check.mjs # V1.0.5 真实 MATLAB 120 轮复杂仿真
+│   ├── real-optimization-check.mjs # V1.0.8 优化专项真机验收
 │   ├── mem-slope-check.mjs   # daemon 内存卫生验证
 │   └── exit-cleanup-check.mjs # server 退出清理验证
 ├── docs/
@@ -196,14 +200,18 @@ MIT（见 [LICENSE](LICENSE)）。设计参考了 MathWorks 官方开源项目�
 
 ## 验收状态
 
+- V1.0.8 修复 JSON 矩阵方向、并发同名调用、SVG 校验、一次性 TTL 和文件读取竞态等残余问题。
+- V1.0.7 完成 MATLAB 调用稳定性与资源治理优化，3 个子代理交叉验证全部通过。
 - V1.0.6 已按 StepCode declarative plugin 规范修正清单、命令 frontmatter、品牌名和 ZIP 导入说明。
-- 单元测试 68/68 通过；冒烟 17/17 通过（fake 缝，含会话协议与批量绘图）。
+- 单元测试 85/85 通过；冒烟 17/17 通过（fake 缝，含会话协议与批量绘图）。
 - 真机 MATLAB（R2026a Update 5，`D:\Matlab`）：
   - V1.0.4 完成 110/110 轮真实绘图与性能轮询，16 类图形全覆盖；热路径 p50 2.041 s、p95 2.476 s，全程复用 1 个会话 PID；
   - 4 个子代理分别复核指标、独立实机样本、稳定性/清理和产物完整性，全部通过；
   - MCP 端到端出图与 `matlab_figure_read` 验收 11/11 通过，PNG 960×600，读回字节数与 SHA-256 与文件一致，视觉检查正确；
   - V1.0.5 完成 120/120 轮真实 MATLAB 复杂仿真与绘图，12 类仿真各 10 轮；仿真 p50 313.31 ms、绘图 p50 1840.36 ms；
   - 6 个子代理分别交叉验证指标、数值正确性、独立实机样本、产物完整性、稳定性与可复现性，全部通过；
+  - V1.0.7 优化专项真机验收 7/7，覆盖 CSV vector、100×100 heatmap、超时进程树、一次性/会话输出截断和异步读回；12 类仿真抽样 12/12 通过；
+  - V1.0.8 优化专项真机验收 8/8，新增 JSON 多维矩阵真机出图；残余探针 4/4 通过；
   - 会话模式连续 3 图 4.1 s vs 一次性模式 61.5 s，**提速 93.4%**；
   - `matlab_env` 返回 116 个工具箱；`data.csv` 入口真机验证通过。
 

@@ -13,6 +13,49 @@ verify:
   - "会话相对一次性提速 ≥50%（实测 93.4%）"
   - "5+5+5 个子代理并行验证发现的问题全部修复并回归通过"
 versions:
+  - version: "1.0.8"
+    type: patch
+    theme: 残余数据正确性与并发问题修正
+    status: done
+    notes: "修复 JSON 多维矩阵被展平、MCP 并发同名调用互相覆盖、SVG 魔数校验接受 HTML、一次性模式旧脚本不清理、sidecar 全量读取与文件读取竞态；补充 5 项回归。"
+    tasks:
+      - id: MP-108-1
+        title: "修复 JSON 矩阵方向与并发同名预留"
+        done: true
+      - id: MP-108-2
+        title: "修复 SVG 校验、一次性 TTL、sidecar 与文件读取竞态"
+        done: true
+      - id: MP-108-3
+        title: "补充回归并完成真实 MATLAB 专项验收"
+        done: true
+    acceptance:
+      - "85/85 单元测试、17/17 fake 冒烟通过"
+      - "真实 MATLAB 优化专项 8/8 通过"
+      - "残余探针 4/4 通过"
+    risks:
+      - "未执行长期 soak 与跨平台验证"
+  - version: "1.0.7"
+    type: patch
+    theme: MATLAB 调用稳定性与资源治理优化
+    status: done
+    notes: "修复 CSV vector 截断、一次性超时 worker 残留、JSON-RPC 分派崩溃、陈旧产物假成功、heatmap 行数误限、深层输入栈溢出、会话/一次性输出无界、脚本 TTL 遗漏、异步读回信号量泄漏与等待队列无界；3 个子代理交叉验证全部通过。"
+    tasks:
+      - id: MP-107-1
+        title: "修复数据正确性与进程/协议高优先级问题"
+        done: true
+      - id: MP-107-2
+        title: "优化输出捕获、脚本清理、大图读回与 fake 协议"
+        done: true
+      - id: MP-107-3
+        title: "3 个子代理交叉验证及真实 MATLAB 专项验收"
+        done: true
+    acceptance:
+      - "80/80 单元测试、17/17 fake 冒烟通过"
+      - "真实 MATLAB 优化专项 7/7、12 类仿真抽样 12/12 通过"
+      - "3 个子代理复审全部 PASS"
+    risks:
+      - "未执行长期 soak 与跨平台验证"
+      - "性能数字依赖当前 Windows 主机和 MATLAB R2026a Update 5"
   - version: "1.0.6"
     type: patch
     theme: StepCode 插件规范化

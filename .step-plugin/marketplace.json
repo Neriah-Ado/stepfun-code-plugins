@@ -71,6 +71,11 @@
       "name": "step-matlab-plot",
       "description": "MATLAB 绘图：结构化规格生成 16 类图表，支持批量绘图、持久化会话与视觉读回",
       "source": "./plugins/step-matlab-plot"
+    },
+    {
+      "name": "step-qwenwork-proxy",
+      "description": "通过 EasyCLIProxyAPI 将 14 个 QwenWork 客户端别名模型接入 Step Code：别名列表、代理状态检查与对话转发",
+      "source": "./plugins/step-qwenwork-proxy"
     }
   ]
 }

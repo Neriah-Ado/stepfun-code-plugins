@@ -1,0 +1,35 @@
+id: step-qwenwork-proxy
+name: Step QwenWork Proxy
+description: "通过 EasyCLIProxyAPI 将 QwenWork 客户端别名模型接入 Step Code"
+form: mcp
+priority: P1
+effort: M
+status: done
+manifest: step.plugin.json
+requires_env:
+  - EASYCLIPROXYAPI_API_KEY
+verify:
+  - "node --test plugins/step-qwenwork-proxy/server/proxy.test.mjs"
+  - "MCP initialize/tools/list/tools/call 冒烟通过"
+  - "EasyCLIProxyAPI 本地 status 与 qwenwork--flash 最小请求通过"
+versions:
+  - version: "1.0.0"
+    type: major
+    theme: QwenWork 别名反代
+    status: done
+    tasks:
+      - id: QWP-100-1
+        title: 14 个 QwenWork 别名与源模型映射
+        done: true
+      - id: QWP-100-2
+        title: EasyCLIProxyAPI stdio MCP 反代服务
+        done: true
+      - id: QWP-100-3
+        title: 命令、双语文档与市场登记
+        done: true
+    acceptance:
+      - "别名列表与 OMC QwenWork Alias Router 一致"
+      - "qwenwork_chat 将别名映射到 qwenwork/<model> 并转发"
+      - "密钥仅从环境变量读取，日志与文档不包含密钥"
+    risks:
+      - "需要本机 EasyCLIProxyAPI 已配置有效 QwenWork OAuth provider"

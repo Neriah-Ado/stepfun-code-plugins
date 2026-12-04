@@ -5,7 +5,7 @@
 
 ## 1. 项目目标
 
-为 Step Code（阶跃星辰终端 AI Agent，github.com/stepfun-ai/Step-Code，MIT）开发 12 个第三方插件，全部达到 v1.0.0+。插件为声明式形态：`step.plugin.json` 清单 + `skills/` `commands/` 目录（Markdown）+ 可选独立 MCP Server 进程。
+为 Step Code（阶跃星辰终端 AI Agent，github.com/stepfun-ai/Step-Code，MIT）开发与维护 15 个第三方插件，全部达到 v1.0.0+。插件为声明式形态：`step.plugin.json` 清单 + `skills/` `commands/` 目录（Markdown）+ 可选独立 MCP Server 进程。
 
 ## 2. 目录结构
 

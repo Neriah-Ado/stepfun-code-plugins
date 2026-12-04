@@ -18,6 +18,11 @@
       "source": "./plugins/step-context-archive"
     },
     {
+      "name": "context-compaction",
+      "description": "上下文自动压缩：长会话生成结构化快照与机械压缩素材，新会话一句话续接",
+      "source": "./plugins/context-compaction"
+    },
+    {
       "name": "step-token-meter",
       "description": "本地会话/Token 消耗统计：/usage 聚合、成本粗估、HTML 报告，MCP 工具 get_usage；纯本地零网络",
       "source": "./plugins/step-token-meter"
@@ -111,6 +116,16 @@
       "name": "step-repo-map",
       "description": "仓库认知：/repo-map 目录树+职责+热点导图、/onboard 新人上手路径（标注验证状态）",
       "source": "./plugins/step-repo-map"
+    },
+    {
+      "name": "step-matlab-plot",
+      "description": "MATLAB 绘图：结构化规格生成 16 类图表，支持批量绘图、持久化会话与视觉读回",
+      "source": "./plugins/step-matlab-plot"
+    },
+    {
+      "name": "step-qwenwork-proxy",
+      "description": "通过 EasyCLIProxyAPI 将 14 个 QwenWork 客户端别名模型接入 Step Code：别名列表、代理状态检查与对话转发",
+      "source": "./plugins/step-qwenwork-proxy"
     }
   ]
 }

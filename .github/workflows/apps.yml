@@ -1,0 +1,60 @@
+name: App and theme CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/**"
+      - "themes/**"
+      - ".github/workflows/apps.yml"
+  pull_request:
+    paths:
+      - "apps/**"
+      - "themes/**"
+      - ".github/workflows/apps.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  gui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/stepfun-code-gui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: npm test
+
+  usage-monitor:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/stepfun-usage-monitor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/stepfun-usage-monitor/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  resident-theme:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: themes/dsh-resident-theme
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test

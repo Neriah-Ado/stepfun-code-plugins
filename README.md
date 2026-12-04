@@ -3,13 +3,13 @@
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](./LICENSE)
 [![Step Code](https://img.shields.io/badge/Step%20Code-plugin%20collection-111111.svg)](https://github.com/stepfun-ai/Step-Code)
 
-为 [Step Code](https://github.com/stepfun-ai/Step-Code)（阶跃星辰终端 AI Agent）提供 23 个可组合的插件：从提交、测试、CI 到容器、数据库、安全、文档、许可合规与仓库认知。
+为 [Step Code](https://github.com/stepfun-ai/Step-Code)（阶跃星辰终端 AI Agent）提供 26 个可组合的插件：从提交、测试、CI 到容器、数据库、安全、文档、上下文压缩、MATLAB 绘图、许可合规与仓库认知。
 
 > **语言策略**：对外文档统一使用简体中文，不提供 `README.en.md`。插件命令、技能提示词与目标用户均以中文为主；发布说明单独采用「中文 + English」双语，避免维护两套容易漂移的并列 README。英文读者可通过发布说明的 English 段与各插件的命令/工具表获取关键信息。
 
 ## 简介
 
-全部插件为声明式形态：`step.plugin.json` 清单 + `commands/` `skills/` Markdown 资源；需要进程能力的插件附带零依赖 MCP server（stdio JSON-RPC）。12 个首发插件均已达到 v1.3.0，其中 step-db-insight / step-api-forge / step-docker-mate / step-ci-fixer / step-sec-scan 已发布 v1.3.1 安全修复。社区贡献的 [step-context-archive](./plugins/step-context-archive)（PR #1）已发布 v1.0.0。第二批 10 个新插件（shell 安全预检、env 管理、日志透视、正则实验台、许可合规、无障碍审计、monorepo 视角、TODO 工作流、测试数据、仓库地图）已发布 v1.0.0，均为纯声明式、零网络。
+全部插件为声明式形态：`step.plugin.json` 清单 + `commands/` `skills/` Markdown 资源；需要进程能力的插件附带零依赖 MCP server（stdio JSON-RPC）。12 个首发插件均已达到 v1.3.0，其中 step-db-insight / step-api-forge / step-docker-mate / step-ci-fixer / step-sec-scan 已发布 v1.3.1 安全修复。社区贡献的 [step-context-archive](./plugins/step-context-archive)（PR #1）已发布 v1.0.0；[context-compaction](./plugins/context-compaction) 与 [step-matlab-plot](./plugins/step-matlab-plot) 已从独立仓库以完整历史并入。第二批 10 个新插件（shell 安全预检、env 管理、日志透视、正则实验台、许可合规、无障碍审计、monorepo 视角、TODO 工作流、测试数据、仓库地图）已发布 v1.0.0，均为纯声明式、零网络。
 
 ## 插件索引
 
@@ -18,6 +18,9 @@
 | [step-commit](./plugins/step-commit) | ![v1.3.0](https://img.shields.io/badge/version-1.3.0-blue) | Git 提交工作流套件 | `/commit` · `/commit-push-pr` · `/changelog` · `/release-pr` |
 | [step-test-guard](./plugins/step-test-guard) | ![v1.3.0](https://img.shields.io/badge/version-1.3.0-blue) | 测试守护循环 | `/test` · `/nightly-test` · `/bisect` · `/flaky` |
 | [step-context-archive](./plugins/step-context-archive) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | 上下文归档与召回：`/archive` 把已完成任务块原文落盘、`/recall` 按 stamp 取回；对话只留三点摘要索引 | `/archive` · `/recall` |
+| [context-compaction](./plugins/context-compaction) | ![v1.1.0](https://img.shields.io/badge/version-1.1.0-blue) | 上下文自动压缩：长会话生成结构化快照与机械压缩素材，新会话一句话续接 | `/compact` |
+| [step-matlab-plot](./plugins/step-matlab-plot) | ![v1.0.8](https://img.shields.io/badge/version-1.0.8-blue) | MATLAB 绘图：结构化规格生成 16 类图表，支持批量绘图、持久化会话与视觉读回 | `/matlab-plot` · MCP `matlab_plot` |
+| [step-qwenwork-proxy](./plugins/step-qwenwork-proxy) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | 通过 EasyCLIProxyAPI 转发 14 个 QwenWork 客户端别名模型 | `/qwenwork` · MCP `qwenwork_chat` |
 | [step-token-meter](./plugins/step-token-meter) | ![v1.3.0](https://img.shields.io/badge/version-1.3.0-blue) | 本地 Token 用量统计：聚合与成本粗估、HTML 报告，纯本地零网络 | `/usage` · MCP `get_usage` |
 | [step-docker-mate](./plugins/step-docker-mate) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | Docker/Compose 运维：MCP 查询/编排、崩溃归因、镜像瘦身，危险操作默认确认 | MCP `docker_ps` 等 · `/docker-health` |
 | [step-ci-fixer](./plugins/step-ci-fixer) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | CI 失败修复：日志抓取、失败分类、重跑闭环，支持挂机与 PR 评论交互 | `/ci-fix` · `/ci-watch` |
@@ -39,6 +42,27 @@
 | [step-mock-data](./plugins/step-mock-data) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | 测试数据：按 schema 生成虚构数据、真实样例格式保持脱敏 | `/mock-data` · `/mask-data` |
 | [step-repo-map](./plugins/step-repo-map) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | 仓库认知：目录树+职责+热点导图、新人上手路径（标注验证状态） | `/repo-map` · `/onboard` |
 
+## 仓库结构（monorepo）
+
+本仓库除 `plugins/` 下的声明式插件外，还以 git subtree 形式收纳了独立应用与主题（历史完整保留，来源仓库已归档）：
+
+| 路径 | 来源仓库 | 说明 |
+| --- | --- | --- |
+| [plugins/](./plugins/) | — | 16 个声明式插件（`step.plugin.json` + `commands/` + `skills/`） |
+| [apps/stepfun-code-gui](./apps/stepfun-code-gui/) | `Neriah-Ado/stepfun-code-gui` | 子代理编排可视化面板（gateway + web，独立应用） |
+| [apps/stepfun-usage-monitor](./apps/stepfun-usage-monitor/) | `Neriah-Ado/stepfun-usage-monitor` | 会话级 Token 实时速率监控（Electron 大屏，独立应用） |
+| [themes/dsh-resident-theme](./themes/dsh-resident-theme/) | `Neriah-Ado/dsh-resident-theme` | DeepSeek Harness 红后主题插件（开屏动画/界面主题/品牌标识） |
+
+`plugins/context-compaction` 与 `plugins/step-matlab-plot` 分别从同名独立仓库以 git subtree 完整并入，源仓库保留为归档记录。
+
+子目录应用保持各自的构建与发布流程；GitHub Actions 只识别根目录 `.github/workflows/`。根目录已提供：
+
+- `validate.yml`：插件规范、提交历史与 CHANGELOG 门禁；
+- `apps.yml`：GUI、Token Monitor 与主题的测试；
+- `release-usage-monitor.yml`：推送 `usage-monitor-v*` 标签时构建并发布 Token Monitor 桌面端。
+
+子目录中的历史 workflow 仅作为来源记录，不再由 GitHub Actions 执行。
+
 ## 安装
 
 ```bash
@@ -47,6 +71,8 @@
 
 # 安装具体插件
 /plugin install step-commit
+/plugin install context-compaction
+/plugin install step-matlab-plot
 ```
 
 也可以直接克隆本仓库后用本地路径安装：`/plugin marketplace add <本地路径>`。
@@ -63,7 +89,7 @@ node tests/validate.mjs
 
 ## 安全边界（MCP）
 
-6 个 MCP server（step-token-meter / step-docker-mate / step-ci-fixer / step-sec-scan / step-api-forge / step-db-insight）均为 **stdio JSON-RPC、零第三方依赖**：
+7 个 MCP server（step-token-meter / step-docker-mate / step-ci-fixer / step-sec-scan / step-api-forge / step-db-insight / step-matlab-plot）均为 **stdio JSON-RPC、零第三方依赖**：
 
 - **无认证、无审计日志**：stdio 继承宿主信任，安全边界就是启动它的 Step Code 进程；不要在不可信工作区安装/启用。
 - **仅限本机**：不要将 stdio 桥接为网络/tcp 服务，也不要把这些 server 暴露到公网（它们没有监听端口，也按设计不打算有）。
@@ -80,6 +106,8 @@ node tests/validate.mjs
 | v1.2.0 | 自动化与可视化 / Automation & Visualization | [v1.2.0](./docs/releases/v1.2.0.md) |
 | v1.3.0 | 深水区与收官 / Deep Water & Wrap-up | [v1.3.0](./docs/releases/v1.3.0.md) |
 | step-context-archive v1.0.0 | 首个社区贡献插件发布 / First Community Plugin Release | [发布说明](./docs/releases/step-context-archive-v1.0.0.md) |
+| step-matlab-plot v1.0.8 | 稳定性与资源治理加固 / Stability & Resource Hardening | [发布说明](./docs/releases/step-matlab-plot-v1.0.8.md) |
+| step-qwenwork-proxy v1.0.0 | QwenWork 别名反代 / QwenWork Alias Proxy | [发布说明](./docs/releases/step-qwenwork-proxy-v1.0.0.md) |
 | 社区贡献与维护 | 自 PR #1 合并起 / From PR #1 Merge Onward（滚动更新） | [发布说明](./docs/releases/community-merge.md) |
 | 第二批插件 v1.0.0 | 10 个新插件批量发布 / Second Batch: 10 New Plugins | [发布说明](./docs/releases/batch2-v1.0.0.md) |
 
@@ -92,3 +120,5 @@ node tests/validate.mjs
 ## 许可证
 
 [AGPL-3.0-only](./LICENSE) · © 2026 Neriah-Ado
+
+子目录 `plugins/context-compaction/` 保留其 AGPL-3.0 / MIT 双许可文件；`plugins/step-matlab-plot/` 保留其 MIT 许可与 NOTICE。各子目录许可证优先适用于对应代码。

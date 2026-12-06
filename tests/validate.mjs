@@ -101,9 +101,16 @@ if (existsSync(join(ROOT, '.git'))) {
     // 不要求第三方历史重写为本仓库的 Conventional Commits 风格。
     const log = execFileSync(GIT_BIN, ['log', '--first-parent', '--pretty=%s'], { cwd: ROOT, encoding: 'utf8' });
     const subjects = log.split('\n').filter(Boolean);
+    // 已推送且被 release tag 指向的提交不改写历史（改写需 force push 并重指 tag）：下列发版
+    // 提交用了非 Conventional Commits 的 release: 前缀，按 subject 精确豁免。仅限这些历史
+    // 提交；release 不在 CC_RE 类型内，新提交仍须通过 checkMessage，发版请用 chore(release): 前缀
+    const grandfathered = new Set([
+      'release: step-matlab-plot v1.0.6 — StepCode 插件规范化', // 1257f76, tag step-matlab-plot-v1.0.6
+      'release: step-matlab-plot v1.0.8 — 残余问题修正与资源治理优化', // 72b149d, tag step-matlab-plot-v1.0.8
+    ]);
     for (const s of subjects) {
       // GitHub 生成的 merge commit 与 git subtree 合并提交不是人工业务提交，豁免校验
-      if (s.startsWith('Merge ') || s.startsWith('merge:')) continue;
+      if (s.startsWith('Merge ') || s.startsWith('merge:') || grandfathered.has(s)) continue;
       check(checkMessage(s), `git 历史 message 合法「${s}」`);
     }
   } else {

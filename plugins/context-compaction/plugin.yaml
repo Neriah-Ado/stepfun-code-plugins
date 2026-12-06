@@ -1,0 +1,19 @@
+id: context-compaction
+name: Context Compaction
+description: "Automatic context compaction for Step Code long sessions: trigger near 70% of the model window, produce a structured .stepcode/context-snapshot.md and a mechanically compacted transcript, then resume in a fresh session without losing goals, decisions, or file state."
+form: declarative
+status: done
+manifest: step.plugin.json
+versions:
+  - version: "1.1.1"
+    type: patch
+    theme: Step Code 客户端规范适配
+    status: done
+    notes: "完成 Step Code 声明式插件规范、安全边界与文档兼容性复核。"
+    tasks:
+      - id: CC-111-1
+        title: "Step Code 客户端规范适配与交叉验证"
+        done: true
+    acceptance:
+      - "清单、资源、安全边界与仓库门禁通过"
+    risks: []

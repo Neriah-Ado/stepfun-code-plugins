@@ -27,3 +27,15 @@ versions:
       - "上手路径每步标注已验证/待验证"
     risks:
       - "无 git 历史的仓库热点能力不可用（报告声明并跳过）"
+  - version: "1.0.1"
+    type: patch
+    theme: Step Code 客户端规范适配
+    status: done
+    notes: "完成 Step Code 声明式插件规范、安全边界与文档兼容性复核。"
+    tasks:
+      - id: RM-101-1
+        title: "Step Code 客户端规范适配与交叉验证"
+        done: true
+    acceptance:
+      - "清单、资源、安全边界与仓库门禁通过"
+    risks: []

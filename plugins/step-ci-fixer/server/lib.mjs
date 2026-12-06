@@ -17,6 +17,10 @@ const isSafeWorkflow = (workflow) =>
   typeof workflow === 'string' && workflow.length > 0 && workflow.length <= WORKFLOW_MAX_LEN &&
   !workflow.startsWith('-') && !/[\u0000-\u001f\u007f]/.test(workflow);
 const normalizeRunId = (runId) => RUN_ID_RE.test(String(runId)) ? String(runId) : null;
+const clampBytes = (value, fallback = 16 * 1024) => {
+  const n = Math.floor(Number(value));
+  return Number.isFinite(n) ? Math.max(1024, Math.min(n, 64 * 1024)) : fallback;
+};
 
 export const GH_MISSING_GUIDANCE = [
   '未检测到 GitHub CLI（gh）。请安装并登录后重试：',
@@ -90,18 +94,23 @@ export function listWorkflows({ limit = 20 } = {}) {
 export function fetchRunLog(runId, { maxBytes = 16 * 1024 } = {}) {
   const id = normalizeRunId(runId);
   if (!id) return { error: 'invalid-argument', reason: 'runId 必须是正整数' };
+  const byteLimit = clampBytes(maxBytes);
   const r = runGh(['run', 'view', id, '--log']);
   if (r.missing) return { error: 'gh-missing', guidance: GH_MISSING_GUIDANCE };
   if (r.code !== 0) return { error: 'gh-failed', stderr: r.stderr.slice(0, 300) };
   const buf = Buffer.from(`${r.stdout}${r.stderr}`, 'utf8');
-  const truncated = buf.length > maxBytes;
-  const text = (truncated ? buf.subarray(buf.length - maxBytes) : buf).toString('utf8');
-  return { runId, truncated, bytes: Math.min(buf.length, maxBytes), text };
+  const truncated = buf.length > byteLimit;
+  let text = (truncated ? buf.subarray(buf.length - byteLimit) : buf).toString('utf8');
+  while (Buffer.byteLength(text, 'utf8') > byteLimit && text.length > 0) text = text.slice(0, -1);
+  return { runId, truncated, bytes: Buffer.byteLength(text, 'utf8'), text };
 }
 
-export function rerunWorkflow(runId) {
+export function rerunWorkflow(runId, { confirm = false } = {}) {
   const id = normalizeRunId(runId);
   if (!id) return { error: 'invalid-argument', reason: 'runId 必须是正整数' };
+  if (!confirm) {
+    return { dryRun: true, runId: Number(id), message: 'dry-run：不会重跑工作流。请确认目标 run 后以 confirm=true 重新调用。' };
+  }
   const r = runGh(['run', 'rerun', id]);
   if (r.missing) return { error: 'gh-missing', guidance: GH_MISSING_GUIDANCE };
   if (r.code !== 0) return { error: 'gh-failed', stderr: r.stderr.slice(0, 300) };

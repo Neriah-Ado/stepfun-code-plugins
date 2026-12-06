@@ -28,3 +28,15 @@ versions:
       - "手机号/姓名等字段使用声明为虚构的生成规则"
     risks:
       - "复杂 schema（条件式 if/then）只覆盖常见形态，未覆盖项列出并说明"
+  - version: "1.0.1"
+    type: patch
+    theme: Step Code 客户端规范适配
+    status: done
+    notes: "完成 Step Code 声明式插件规范、安全边界与文档兼容性复核。"
+    tasks:
+      - id: MD-101-1
+        title: "Step Code 客户端规范适配与交叉验证"
+        done: true
+    acceptance:
+      - "清单、资源、安全边界与仓库门禁通过"
+    risks: []

@@ -69,3 +69,15 @@ versions:
       - "声明式实现依赖模型自觉执行，缺少代码级强制（无法在压缩前自动拦截）"
       - "摘要质量随模型波动；协议已声明「摘要仅供参考、以归档原文为准」作为对冲"
       - "归档目录若被纳入版本控制，需自行加入 .gitignore 或明确提交策略"
+  - version: "1.0.1"
+    type: patch
+    theme: Step Code 客户端规范适配
+    status: done
+    notes: "完成 Step Code 声明式插件规范、安全边界与文档兼容性复核。"
+    tasks:
+      - id: SCA-101-1
+        title: "Step Code 客户端规范适配与交叉验证"
+        done: true
+    acceptance:
+      - "清单、资源、安全边界与仓库门禁通过"
+    risks: []

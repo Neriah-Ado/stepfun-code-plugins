@@ -117,3 +117,7 @@ python plugins/context-compaction/skills/context-compaction/scripts/compress_ses
 历史 MIT 文本与版权声明保留在 [LICENSE-MIT](./LICENSE-MIT)。
 
 © 2026 Neriah
+
+## Step Code 兼容性
+
+本插件遵循 Step Code 声明式插件规范：仅使用受支持的清单字段与资源目录，不依赖 `entry`、`hooks` 或 `lspServers`。安装后请在 Step Code 的插件管理中导入；外部依赖或凭据缺失时会给出明确指引。

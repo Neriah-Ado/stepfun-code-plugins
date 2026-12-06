@@ -204,8 +204,52 @@ export function slowQueryAdvice(planText) {
 }
 
 // ---------- v1.2.0 受控写入 ----------
+export function splitSqlStatements(sql) {
+  const text = String(sql ?? '');
+  const statements = [];
+  let current = '';
+  let quote = null;
+  let lineComment = false;
+  let blockComment = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (lineComment) {
+      if (ch === '\n') { lineComment = false; current += ' '; }
+      continue;
+    }
+    if (blockComment) {
+      if (ch === '*' && next === '/') { blockComment = false; i += 1; current += ' '; }
+      continue;
+    }
+    if (quote) {
+      current += ch;
+      if (ch === quote) {
+        if (next === quote) { current += next; i += 1; }
+        else quote = null;
+      }
+      continue;
+    }
+    if (ch === '-' && next === '-') { lineComment = true; i += 1; continue; }
+    if (ch === '/' && next === '*') { blockComment = true; i += 1; continue; }
+    if (ch === "'" || ch === '"') { quote = ch; current += ch; continue; }
+    if (ch === ';') {
+      if (current.trim()) statements.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  if (current.trim()) statements.push(current.trim());
+  return statements;
+}
+
 export function classifyWrite(sql) {
-  const s = String(sql).trim();
+  const statements = splitSqlStatements(sql);
+  if (statements.length !== 1) {
+    return { kind: 'reject', reason: '受控写入仅允许单条语句；拒绝多语句、注释走私或空语句' };
+  }
+  const s = statements[0];
   if (/\b(delete|drop|truncate|alter|grant|revoke|vacuum)\b/i.test(s)) {
     return { kind: 'reject', reason: 'DELETE/DDL 类操作默认永久拒绝（只读兜底之外的最高红线）' };
   }

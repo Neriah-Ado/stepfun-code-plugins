@@ -47,3 +47,7 @@ node tests/validate.mjs
 ## 许可证
 
 [AGPL-3.0-only](../../LICENSE)
+
+## Step Code 兼容性
+
+本插件遵循 Step Code 声明式插件规范：仅使用受支持的清单字段与资源目录，不依赖 `entry`、`hooks` 或 `lspServers`。安装后请在 Step Code 的插件管理中导入；外部依赖或凭据缺失时会给出明确指引。

@@ -27,3 +27,15 @@ versions:
       - "deny 命中时报告显眼标注并给出替换建议方向"
     risks:
       - "依赖声明为 LICENSE 文件引用而非 SPDX 时归类保守，归入 unknown"
+  - version: "1.0.1"
+    type: patch
+    theme: Step Code 客户端规范适配
+    status: done
+    notes: "完成 Step Code 声明式插件规范、安全边界与文档兼容性复核。"
+    tasks:
+      - id: LG-101-1
+        title: "Step Code 客户端规范适配与交叉验证"
+        done: true
+    acceptance:
+      - "清单、资源、安全边界与仓库门禁通过"
+    risks: []

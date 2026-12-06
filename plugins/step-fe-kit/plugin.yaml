@@ -73,3 +73,15 @@ versions:
       - "两插件组合演示可复现"
     risks:
       - "跨插件依赖顺序，需 api-forge ≥1.1.0"
+  - version: "1.3.1"
+    type: patch
+    theme: Step Code 客户端规范适配
+    status: done
+    notes: "完成 Step Code 声明式插件规范、安全边界与文档兼容性复核。"
+    tasks:
+      - id: FK-131-1
+        title: "Step Code 客户端规范适配与交叉验证"
+        done: true
+    acceptance:
+      - "清单、资源、安全边界与仓库门禁通过"
+    risks: []

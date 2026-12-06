@@ -86,3 +86,15 @@ versions:
     acceptance:
       - "20 字符级 key/Slack/Stripe/PGP 可检出；占位值仍忽略"
     risks: []
+  - version: "1.3.2"
+    type: patch
+    theme: Step Code 客户端规范适配
+    status: done
+    notes: "secret 扫描证据统一脱敏并仅返回稳定指纹，避免原始密钥进入会话、日志或报告。"
+    tasks:
+      - id: SS-132-1
+        title: "Step Code 客户端规范适配与交叉验证"
+        done: true
+    acceptance:
+      - "清单、资源、安全边界与仓库门禁通过"
+    risks: []

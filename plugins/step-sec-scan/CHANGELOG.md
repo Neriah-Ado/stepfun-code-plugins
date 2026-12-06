@@ -1,5 +1,11 @@
 # Changelog — step-sec-scan
 
+## [1.3.2] - 2026-12-06
+
+### 修复
+
+- secret 扫描证据统一脱敏并仅返回稳定指纹，避免原始密钥进入会话、日志或报告。
+
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格，版本号遵循 semver。
 
 ## [1.3.1] - 2026-10-22

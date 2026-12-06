@@ -88,3 +88,7 @@ node tests/validate.mjs
 
 - **本仓库中的声明式内容**（`step.plugin.json` 清单、`commands/*.md` 命令文本、`skills/context-archive/SKILL.md` 技能提示词）：随本集合以 [AGPL-3.0-only](../../LICENSE) 分发。
 - **参考实现**（TypeScript 代码版）：[uos1231234/step-context-archive](https://github.com/uos1231234/step-context-archive) 属独立项目，同样以 [AGPL-3.0-only](https://github.com/uos1231234/step-context-archive/blob/main/LICENSE) 授权（已于 `0e0ce9f` 切至 AGPL-3.0-only，与本集合口径一致）。本仓库**不包含**其任何代码或文本。
+
+## Step Code 兼容性
+
+本插件遵循 Step Code 声明式插件规范：仅使用受支持的清单字段与资源目录，不依赖 `entry`、`hooks` 或 `lspServers`。安装后请在 Step Code 的插件管理中导入；外部依赖或凭据缺失时会给出明确指引。

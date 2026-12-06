@@ -648,8 +648,9 @@ check(mixed.records.length === 2 && mixed.records[1].total === 7, 'v1/v2 混合�
         call(2, 'docker_ps'),
         call(3, 'docker_inspect', { container: 'demo-web' }),
         call(4, 'docker_logs', { container: 'demo-web', tail: 200 }),
-        call(5, 'compose_up', { file: 'compose.yaml' }),
+        call(5, 'compose_up', { file: 'compose.yaml', confirm: true }),
         call(6, 'compose_down', { file: 'compose.yaml' }),
+        call(7, 'compose_up', { file: 'compose.yaml' }),
         call(8, 'compose_ls'),
         call(9, 'image_layers', { image: 'demo/web:latest' }),
         '',
@@ -663,7 +664,8 @@ check(mixed.records.length === 2 && mixed.records[1].total === 7, 'v1/v2 混合�
     check(ins?.state?.ExitCode === 137 && ins?.state?.OOMKilled === true, 'docker_inspect OOM 定位', JSON.stringify(ins?.state));
     const lg = msgs.find((m) => m.id === 4)?.result?.structuredContent;
     check(lg?.lines?.length === 200 && lg.lines.at(-1).includes('heap out of memory'), 'docker_logs 尾部截断含 FATAL', String(lg?.lines?.length));
-    check(msgs.find((m) => m.id === 5)?.result?.structuredContent?.started === true, 'compose_up 启动');
+    check(msgs.find((m) => m.id === 5)?.result?.structuredContent?.started === true, 'compose_up 确认后启动');
+    check(msgs.find((m) => m.id === 7)?.result?.structuredContent?.dryRun === true, 'compose_up 默认 dry-run');
     const dry = msgs.find((m) => m.id === 6)?.result?.structuredContent;
     check(dry?.dryRun === true && dry?.affected?.length === 3, 'compose_down dry-run 列出 3 资源', JSON.stringify(dry));
     check(msgs.find((m) => m.id === 8)?.result?.structuredContent?.projects?.[0]?.name === 'demo-app', 'compose_ls 项目列表');
@@ -804,7 +806,7 @@ check(healthCmd.includes('DOCKER_MATE_CONTEXT'), '日报支持远程 context');
         call3(3, 'list_failed_runs', { workflow: 'deploy' }),
         call3(4, 'fetch_run_log', { runId: 9001, maxBytes: 16 * 1024 }),
         call3(5, 'classify_failure', { text: 'eslint --fix failed with 3 errors (ES2101)' }),
-        call3(6, 'rerun_workflow', { runId: 9001 }),
+        call3(6, 'rerun_workflow', { runId: 9001, confirm: true }),
         call3(7, 'run_status', { runId: 9001 }),
         call3(8, 'fetch_pr_comments', { prNumber: 42 }),
         call3(9, 'list_failed_runs', { workflow: '--evil' }),
@@ -819,7 +821,9 @@ check(healthCmd.includes('DOCKER_MATE_CONTEXT'), '日报支持远程 context');
     const log = sc3(msgs, 4);
     check(log?.truncated === true && log?.bytes === 16 * 1024 && log?.text.includes('exit code 1'), 'fetch_run_log 尾部 16KB 截断', JSON.stringify({ bytes: log?.bytes }));
     check(sc3(msgs, 5)?.kind === 'lint', '失败分类：lint');
-    check(sc3(msgs, 6)?.rerun === true, 'rerun_workflow 触发');
+    check(sc3(msgs, 6)?.rerun === true, 'rerun_workflow 确认后触发');
+    const rerunDry = runMcp3([call3(1, 'rerun_workflow', { runId: 9001 }), ''], goodEnv);
+    check(sc3(rerunDry, 1)?.dryRun === true, 'rerun_workflow 默认 dry-run');
     check(sc3(msgs, 7)?.conclusion === 'failure', 'run_status 查询');
     check(sc3(msgs, 8)?.comments?.length === 2, 'PR 评论读取');
     check(sc3(msgs, 9)?.error === 'invalid-argument', 'C-05：list_failed_runs 拒绝以 - 开头的 workflow');
@@ -936,6 +940,10 @@ check(healthCmd.includes('DOCKER_MATE_CONTEXT'), '日报支持远程 context');
   check(findings.length === 3, 'secret 扫描：3 命中（占位值忽略；测试路径非占位值降级 low）', JSON.stringify(findings.map((f) => f.id)));
   check(findings.filter((f) => f.severity === 'critical').every((f) => f.file === 'src/app.js') && findings.filter((f) => f.severity === 'critical').length === 2, 'secret 发现定位与严重度（非测试路径 critical）');
   check(findings.some((f) => f.file === 'tests/keys.js' && f.severity === 'low' && f.noise === true), 'C-06：测试路径非占位值降级 low 而不丢弃（修复整体漏报）', JSON.stringify(findings.find((f) => f.file === 'tests/keys.js')));
+  check(findings.every((f) => !/AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36,}|sk-live_[A-Za-z0-9]{16,}/.test(f.evidence)), 'secret 证据脱敏，不回传原始密钥');
+  check(findings.every((f) => /^[a-f0-9]{12}$/.test(f.fingerprint)), 'secret 证据仅保留稳定指纹');
+  const { redactSecretEvidence } = await import('../plugins/step-sec-scan/server/lib.mjs');
+  check(!/AKIA[0-9A-Z]{16}/.test(redactSecretEvidence('AKIAABCDEFGHIJKLMNOP AKIAQRSTUVWXYZABCDEF')), '同一行多个同类型密钥全部脱敏');
 
   // C-06：补齐常见前缀与 20 字符级 key、PGP 私钥块
   const extraSecrets = scanSecretsInText([
@@ -1152,6 +1160,9 @@ check(healthCmd.includes('DOCKER_MATE_CONTEXT'), '日报支持远程 context');
   check(/^\d{14}_add_user_bio\.sql$/.test(mig.filename) && mig.sql.includes('+up') && mig.sql.includes('+down'), '迁移草稿命名与 up/down');
   const cls = classifyWrite('DELETE FROM users');
   check(cls.kind === 'reject' && /永久拒绝/.test(cls.reason), 'DELETE 永久拒绝');
+  check(classifyWrite("INSERT INTO users(email) VALUES ('a@b.c'); DELETE FROM users").kind === 'reject', '受控写入拒绝多语句走私');
+  check(classifyWrite("INSERT INTO users(email) VALUES ('a;b@c.d')").kind === 'insert', '受控写入允许字符串内分号');
+  check(classifyWrite('INSERT INTO t SELECT foo$tag$; SELECT pg_sleep(10); --$tag$').kind === 'reject', '受控写入拒绝标识符内 dollar-tag 伪装');
   const wu = buildWriteConfirmation('INSERT INTO users(email) VALUES (\'a@b.c\')', { kind: 'insert' });
   check(wu.requiresConfirmation === true && wu.transactionHint.includes('ROLLBACK'), '写确认载荷与事务提示');
   check(dialectInfo('mysql').quote === '`', 'mysql 方言适配');
@@ -1317,8 +1328,9 @@ check(healthCmd.includes('DOCKER_MATE_CONTEXT'), '日报支持远程 context');
   check(scaYaml.includes('status: done'), 'plugin.yaml 版本/插件状态 done');
   const scaRoadmap = roadmap.plugins.find((p) => p.id === 'step-context-archive');
   check(scaRoadmap?.status === 'done', 'roadmap 状态与 plugin.yaml 一致');
-  check(scaRoadmap?.latest_version === '1.0.0', 'roadmap latest_version 已随 v1.0.0 回填');
-  check(readFileSync(join(ROOT, 'README.md'), 'utf8').includes('badge/version-1.0.0-blue) | 上下文归档与召回'), 'README 徽章已回填 v1.0.0');
+  const scaVersion = JSON.parse(readFileSync(join(ROOT, 'plugins/step-context-archive/step.plugin.json'), 'utf8')).version;
+  check(scaRoadmap?.latest_version === scaVersion, 'roadmap latest_version 与插件清单一致');
+  check(readFileSync(join(ROOT, 'README.md'), 'utf8').includes(`badge/version-${scaVersion}-blue) | 上下文归档与召回`), 'README 徽章与插件清单一致');
 }
 
 // ---------- 汇总 ----------

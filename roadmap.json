@@ -9,8 +9,17 @@
     "notes": "MIT, open-sourced 2026-09-22; plugin API is early-stage"
   },
   "entrypoint": "AGENTS.md",
-  "status_vocabulary": ["not-started", "in-progress", "blocked", "done"],
-  "priority_order": ["P0", "P1", "P2"],
+  "status_vocabulary": [
+    "not-started",
+    "in-progress",
+    "blocked",
+    "done"
+  ],
+  "priority_order": [
+    "P0",
+    "P1",
+    "P2"
+  ],
   "watchlist": [
     "entry 可执行扩展开放加载（当前仅记录不加载）",
     "hooks 机制引入（当前清单无 hooks 字段）",
@@ -18,41 +27,355 @@
     "lspServers 支持变化（当前明确不承载）"
   ],
   "phases": [
-    { "weeks": "W1-W2", "goal": "P0 双首发", "work": ["step-commit@1.0.0", "step-test-guard@1.0.0"], "parallel": ["建立 _template 插件骨架"] },
-    { "weeks": "W3-W4", "goal": "P0 完成 + 收尾", "work": ["step-token-meter@1.0.0", "step-commit@1.1.0", "step-test-guard@1.1.0"], "parallel": ["核对官方 release notes"] },
-    { "weeks": "W5-W6", "goal": "P1 启动", "work": ["step-fe-kit@1.0.0", "step-docker-mate@1.0.0"], "parallel": ["step-commit@1.2.0", "step-test-guard@1.2.0"] },
-    { "weeks": "W7-W8", "goal": "P1 续", "work": ["step-ci-fixer@1.0.0"], "parallel": ["P0 全部收 v1.3.0", "发布实践文章"] },
-    { "weeks": "W9-W10", "goal": "P1 续", "work": ["step-sec-scan@1.0.0"], "parallel": ["已发布项 v1.1.0"] },
-    { "weeks": "W11-W12", "goal": "P1 全达 v1.0.0", "work": ["step-api-forge@1.0.0"], "parallel": ["step-token-meter@1.2.0", "step-ci-fixer@1.2.0"] },
-    { "weeks": "W13-W14", "goal": "P2 启动", "work": ["step-db-insight@1.0.0", "step-doc-gen@1.0.0", "step-marketplace-cc@1.0.0"], "parallel": [] },
-    { "weeks": "W15-W16", "goal": "全部达 v1.0.0+", "work": ["step-cron-recipes@1.0.0"], "parallel": ["step-marketplace-cc@1.1.0", "整体复盘"] }
+    {
+      "weeks": "W1-W2",
+      "goal": "P0 双首发",
+      "work": [
+        "step-commit@1.0.0",
+        "step-test-guard@1.0.0"
+      ],
+      "parallel": [
+        "建立 _template 插件骨架"
+      ]
+    },
+    {
+      "weeks": "W3-W4",
+      "goal": "P0 完成 + 收尾",
+      "work": [
+        "step-token-meter@1.0.0",
+        "step-commit@1.1.0",
+        "step-test-guard@1.1.0"
+      ],
+      "parallel": [
+        "核对官方 release notes"
+      ]
+    },
+    {
+      "weeks": "W5-W6",
+      "goal": "P1 启动",
+      "work": [
+        "step-fe-kit@1.0.0",
+        "step-docker-mate@1.0.0"
+      ],
+      "parallel": [
+        "step-commit@1.2.0",
+        "step-test-guard@1.2.0"
+      ]
+    },
+    {
+      "weeks": "W7-W8",
+      "goal": "P1 续",
+      "work": [
+        "step-ci-fixer@1.0.0"
+      ],
+      "parallel": [
+        "P0 全部收 v1.3.0",
+        "发布实践文章"
+      ]
+    },
+    {
+      "weeks": "W9-W10",
+      "goal": "P1 续",
+      "work": [
+        "step-sec-scan@1.0.0"
+      ],
+      "parallel": [
+        "已发布项 v1.1.0"
+      ]
+    },
+    {
+      "weeks": "W11-W12",
+      "goal": "P1 全达 v1.0.0",
+      "work": [
+        "step-api-forge@1.0.0"
+      ],
+      "parallel": [
+        "step-token-meter@1.2.0",
+        "step-ci-fixer@1.2.0"
+      ]
+    },
+    {
+      "weeks": "W13-W14",
+      "goal": "P2 启动",
+      "work": [
+        "step-db-insight@1.0.0",
+        "step-doc-gen@1.0.0",
+        "step-marketplace-cc@1.0.0"
+      ],
+      "parallel": []
+    },
+    {
+      "weeks": "W15-W16",
+      "goal": "全部达 v1.0.0+",
+      "work": [
+        "step-cron-recipes@1.0.0"
+      ],
+      "parallel": [
+        "step-marketplace-cc@1.1.0",
+        "整体复盘"
+      ]
+    }
   ],
   "plugins": [
-    { "id": "step-commit", "abbr": "SC", "priority": "P0", "form": "declarative", "effort": "S", "spec": "plugins/step-commit/plugin.yaml", "status": "done", "latest_version": "1.3.0" },
-    { "id": "step-test-guard", "abbr": "TG", "priority": "P0", "form": "declarative", "effort": "S-M", "spec": "plugins/step-test-guard/plugin.yaml", "status": "done", "latest_version": "1.3.0" },
-    { "id": "step-token-meter", "abbr": "TM", "priority": "P0", "form": "mcp", "effort": "M", "spec": "plugins/step-token-meter/plugin.yaml", "status": "done", "latest_version": "1.3.0" },
-    { "id": "step-docker-mate", "abbr": "DM", "priority": "P1", "form": "hybrid", "effort": "M", "spec": "plugins/step-docker-mate/plugin.yaml", "status": "done", "latest_version": "1.3.1" },
-    { "id": "step-ci-fixer", "abbr": "CF", "priority": "P1", "form": "hybrid", "effort": "M", "spec": "plugins/step-ci-fixer/plugin.yaml", "status": "done", "latest_version": "1.3.1" },
-    { "id": "step-fe-kit", "abbr": "FK", "priority": "P1", "form": "declarative", "effort": "S-M", "spec": "plugins/step-fe-kit/plugin.yaml", "status": "done", "latest_version": "1.3.0" },
-    { "id": "step-sec-scan", "abbr": "SS", "priority": "P1", "form": "hybrid", "effort": "M", "spec": "plugins/step-sec-scan/plugin.yaml", "status": "done", "latest_version": "1.3.1" },
-    { "id": "step-api-forge", "abbr": "AF", "priority": "P1", "form": "hybrid", "effort": "M", "spec": "plugins/step-api-forge/plugin.yaml", "status": "done", "latest_version": "1.3.1" },
-    { "id": "step-db-insight", "abbr": "DI", "priority": "P2", "form": "mcp", "effort": "M", "spec": "plugins/step-db-insight/plugin.yaml", "status": "done", "latest_version": "1.3.1" },
-    { "id": "step-doc-gen", "abbr": "DG", "priority": "P2", "form": "declarative", "effort": "S", "spec": "plugins/step-doc-gen/plugin.yaml", "status": "done", "latest_version": "1.3.0" },
-    { "id": "step-cron-recipes", "abbr": "CR", "priority": "P2", "form": "declarative", "effort": "S", "spec": "plugins/step-cron-recipes/plugin.yaml", "status": "done", "latest_version": "1.3.0" },
-    { "id": "step-marketplace-cc", "abbr": "MC", "priority": "P2", "form": "marketplace", "effort": "M", "spec": "plugins/step-marketplace-cc/plugin.yaml", "status": "done", "latest_version": "1.3.0" },
-    { "id": "step-context-archive", "abbr": "SCA", "priority": "P1", "form": "declarative", "effort": "S-M", "spec": "plugins/step-context-archive/plugin.yaml", "status": "done", "latest_version": "1.0.0" },
-    { "id": "step-shell-safety", "abbr": "SH", "priority": "P0", "form": "declarative", "effort": "S", "spec": "plugins/step-shell-safety/plugin.yaml", "status": "done", "latest_version": "1.0.0" },
-    { "id": "step-env-vault", "abbr": "EV", "priority": "P1", "form": "declarative", "effort": "S", "spec": "plugins/step-env-vault/plugin.yaml", "status": "done", "latest_version": "1.0.0" },
-    { "id": "step-log-lens", "abbr": "LL", "priority": "P1", "form": "declarative", "effort": "M", "spec": "plugins/step-log-lens/plugin.yaml", "status": "done", "latest_version": "1.0.0" },
-    { "id": "step-regex-lab", "abbr": "RL", "priority": "P2", "form": "declarative", "effort": "S", "spec": "plugins/step-regex-lab/plugin.yaml", "status": "done", "latest_version": "1.0.0" },
-    { "id": "step-license-guard", "abbr": "LG", "priority": "P1", "form": "declarative", "effort": "M", "spec": "plugins/step-license-guard/plugin.yaml", "status": "done", "latest_version": "1.0.0" },
-    { "id": "step-a11y-check", "abbr": "AC", "priority": "P2", "form": "declarative", "effort": "M", "spec": "plugins/step-a11y-check/plugin.yaml", "status": "done", "latest_version": "1.0.0" },
-    { "id": "step-workspace", "abbr": "WS", "priority": "P1", "form": "declarative", "effort": "S", "spec": "plugins/step-workspace/plugin.yaml", "status": "done", "latest_version": "1.0.0" },
-    { "id": "step-todo-flow", "abbr": "TF", "priority": "P2", "form": "declarative", "effort": "S", "spec": "plugins/step-todo-flow/plugin.yaml", "status": "done", "latest_version": "1.0.0" },
-    { "id": "step-mock-data", "abbr": "MD", "priority": "P2", "form": "declarative", "effort": "S", "spec": "plugins/step-mock-data/plugin.yaml", "status": "done", "latest_version": "1.0.0" },
-    { "id": "step-repo-map", "abbr": "RM", "priority": "P1", "form": "declarative", "effort": "S", "spec": "plugins/step-repo-map/plugin.yaml", "status": "done", "latest_version": "1.0.0" },
-    { "id": "context-compaction", "abbr": "CC", "priority": "P1", "form": "declarative", "effort": "S", "spec": "plugins/context-compaction/step.plugin.json", "status": "done", "latest_version": "1.1.0" },
-    { "id": "step-matlab-plot", "abbr": "SMP", "priority": "P2", "form": "mcp", "effort": "M", "spec": "plugins/step-matlab-plot/step.plugin.json", "status": "done", "latest_version": "1.0.8" },
-    { "id": "step-qwenwork-proxy", "abbr": "QWP", "priority": "P1", "form": "mcp", "effort": "M", "spec": "plugins/step-qwenwork-proxy/plugin.yaml", "status": "done", "latest_version": "1.0.0" }
+    {
+      "id": "step-commit",
+      "abbr": "SC",
+      "priority": "P0",
+      "form": "declarative",
+      "effort": "S",
+      "spec": "plugins/step-commit/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.3.1"
+    },
+    {
+      "id": "step-test-guard",
+      "abbr": "TG",
+      "priority": "P0",
+      "form": "declarative",
+      "effort": "S-M",
+      "spec": "plugins/step-test-guard/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.3.1"
+    },
+    {
+      "id": "step-token-meter",
+      "abbr": "TM",
+      "priority": "P0",
+      "form": "mcp",
+      "effort": "M",
+      "spec": "plugins/step-token-meter/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.3.1"
+    },
+    {
+      "id": "step-docker-mate",
+      "abbr": "DM",
+      "priority": "P1",
+      "form": "hybrid",
+      "effort": "M",
+      "spec": "plugins/step-docker-mate/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.3.2"
+    },
+    {
+      "id": "step-ci-fixer",
+      "abbr": "CF",
+      "priority": "P1",
+      "form": "hybrid",
+      "effort": "M",
+      "spec": "plugins/step-ci-fixer/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.3.2"
+    },
+    {
+      "id": "step-fe-kit",
+      "abbr": "FK",
+      "priority": "P1",
+      "form": "declarative",
+      "effort": "S-M",
+      "spec": "plugins/step-fe-kit/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.3.1"
+    },
+    {
+      "id": "step-sec-scan",
+      "abbr": "SS",
+      "priority": "P1",
+      "form": "hybrid",
+      "effort": "M",
+      "spec": "plugins/step-sec-scan/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.3.2"
+    },
+    {
+      "id": "step-api-forge",
+      "abbr": "AF",
+      "priority": "P1",
+      "form": "hybrid",
+      "effort": "M",
+      "spec": "plugins/step-api-forge/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.3.2"
+    },
+    {
+      "id": "step-db-insight",
+      "abbr": "DI",
+      "priority": "P2",
+      "form": "mcp",
+      "effort": "M",
+      "spec": "plugins/step-db-insight/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.3.2"
+    },
+    {
+      "id": "step-doc-gen",
+      "abbr": "DG",
+      "priority": "P2",
+      "form": "declarative",
+      "effort": "S",
+      "spec": "plugins/step-doc-gen/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.3.1"
+    },
+    {
+      "id": "step-cron-recipes",
+      "abbr": "CR",
+      "priority": "P2",
+      "form": "declarative",
+      "effort": "S",
+      "spec": "plugins/step-cron-recipes/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.3.1"
+    },
+    {
+      "id": "step-marketplace-cc",
+      "abbr": "MC",
+      "priority": "P2",
+      "form": "marketplace",
+      "effort": "M",
+      "spec": "plugins/step-marketplace-cc/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.3.0"
+    },
+    {
+      "id": "step-context-archive",
+      "abbr": "SCA",
+      "priority": "P1",
+      "form": "declarative",
+      "effort": "S-M",
+      "spec": "plugins/step-context-archive/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.0.1"
+    },
+    {
+      "id": "step-shell-safety",
+      "abbr": "SH",
+      "priority": "P0",
+      "form": "declarative",
+      "effort": "S",
+      "spec": "plugins/step-shell-safety/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.0.1"
+    },
+    {
+      "id": "step-env-vault",
+      "abbr": "EV",
+      "priority": "P1",
+      "form": "declarative",
+      "effort": "S",
+      "spec": "plugins/step-env-vault/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.0.1"
+    },
+    {
+      "id": "step-log-lens",
+      "abbr": "LL",
+      "priority": "P1",
+      "form": "declarative",
+      "effort": "M",
+      "spec": "plugins/step-log-lens/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.0.1"
+    },
+    {
+      "id": "step-regex-lab",
+      "abbr": "RL",
+      "priority": "P2",
+      "form": "declarative",
+      "effort": "S",
+      "spec": "plugins/step-regex-lab/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.0.1"
+    },
+    {
+      "id": "step-license-guard",
+      "abbr": "LG",
+      "priority": "P1",
+      "form": "declarative",
+      "effort": "M",
+      "spec": "plugins/step-license-guard/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.0.1"
+    },
+    {
+      "id": "step-a11y-check",
+      "abbr": "AC",
+      "priority": "P2",
+      "form": "declarative",
+      "effort": "M",
+      "spec": "plugins/step-a11y-check/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.0.1"
+    },
+    {
+      "id": "step-workspace",
+      "abbr": "WS",
+      "priority": "P1",
+      "form": "declarative",
+      "effort": "S",
+      "spec": "plugins/step-workspace/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.0.1"
+    },
+    {
+      "id": "step-todo-flow",
+      "abbr": "TF",
+      "priority": "P2",
+      "form": "declarative",
+      "effort": "S",
+      "spec": "plugins/step-todo-flow/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.0.1"
+    },
+    {
+      "id": "step-mock-data",
+      "abbr": "MD",
+      "priority": "P2",
+      "form": "declarative",
+      "effort": "S",
+      "spec": "plugins/step-mock-data/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.0.1"
+    },
+    {
+      "id": "step-repo-map",
+      "abbr": "RM",
+      "priority": "P1",
+      "form": "declarative",
+      "effort": "S",
+      "spec": "plugins/step-repo-map/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.0.1"
+    },
+    {
+      "id": "context-compaction",
+      "abbr": "CC",
+      "priority": "P1",
+      "form": "declarative",
+      "effort": "S",
+      "spec": "plugins/context-compaction/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.1.1"
+    },
+    {
+      "id": "step-matlab-plot",
+      "abbr": "SMP",
+      "priority": "P2",
+      "form": "mcp",
+      "effort": "M",
+      "spec": "plugins/step-matlab-plot/step.plugin.json",
+      "status": "done",
+      "latest_version": "1.0.9"
+    },
+    {
+      "id": "step-qwenwork-proxy",
+      "abbr": "QWP",
+      "priority": "P1",
+      "form": "mcp",
+      "effort": "M",
+      "spec": "plugins/step-qwenwork-proxy/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.0.1"
+    }
   ]
 }

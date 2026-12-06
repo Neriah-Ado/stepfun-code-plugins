@@ -92,3 +92,15 @@ versions:
     acceptance:
       - "测试断言 psql argv 不含连接串/密码；非法标识符被拒绝"
     risks: []
+  - version: "1.3.2"
+    type: patch
+    theme: Step Code 客户端规范适配
+    status: done
+    notes: "受控写入改为单语句词法检查，拒绝多语句与注释走私，同时允许字符串内分号。"
+    tasks:
+      - id: DI-132-1
+        title: "Step Code 客户端规范适配与交叉验证"
+        done: true
+    acceptance:
+      - "清单、资源、安全边界与仓库门禁通过"
+    risks: []

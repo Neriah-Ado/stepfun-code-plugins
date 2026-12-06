@@ -100,7 +100,10 @@ export function logs(container, { tail = 200, ctx } = {}) {
   return { container: id.value, tail: safeTail, truncated: text.length >= safeTail, lines: text.slice(-safeTail) };
 }
 
-export function composeUp(file, { ctx } = {}) {
+export function composeUp(file, { confirm = false, ctx } = {}) {
+  if (!confirm) {
+    return { file, dryRun: true, message: 'dry-run：不会启动服务。请确认 compose 文件与目标上下文后以 confirm=true 重新调用。' };
+  }
   const r = runDocker(['compose', '-f', file, 'up', '-d'], { context: ctx, timeoutMs: 300000 });
   if (r.missing) return { error: 'docker-not-found', guidance: INSTALL_GUIDANCE };
   if (r.code !== 0) return { error: 'compose-failed', stderr: r.stderr.slice(-500) };

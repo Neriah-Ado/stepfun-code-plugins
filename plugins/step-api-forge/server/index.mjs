@@ -81,7 +81,13 @@ rl.on('line', (line) => {
     return;
   }
   if (method === 'tools/call') {
-    const result = handleCall(params?.name, params?.arguments);
+    let result;
+    try {
+      result = handleCall(params?.name, params?.arguments);
+    } catch (error) {
+      send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: `工具执行失败：${error?.message ?? String(error)}` }], isError: true } });
+      return;
+    }
     if (result === null) {
       send({ jsonrpc: '2.0', id, error: { code: -32602, message: `Unknown tool: ${params?.name}` } });
       return;

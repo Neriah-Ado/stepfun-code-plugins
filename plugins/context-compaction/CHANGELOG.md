@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.1] - 2026-12-06
+
+### 修复
+
+- 完成 Step Code 声明式插件规范、安全边界与文档兼容性复核。
+
 本文件记录 stepfun-code-context-compaction 插件的所有版本变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
 ## [1.1.0] - 2026-10-23

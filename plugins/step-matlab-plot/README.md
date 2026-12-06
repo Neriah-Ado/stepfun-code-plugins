@@ -226,3 +226,7 @@ MIT（见 [LICENSE](LICENSE)）。设计参考了 MathWorks 官方开源项目�
 - 20 万长小数内联会被 2MB 脚本上限拒绝（20 万整数可用，或改用 data.csv）。
 - 白底黑字为进程级默认：同一会话内 matlab_run 的用户代码同样继承，需要深色图请自行 set(groot, ...)。
 - daemon 常驻内存随作业数有 MATLAB 内部堆增长（实测递减趋稳：首段约 14 MB/10 张 → 尾段约 3 MB/10 张；工作区变量/figure/timer 不累积），由默认 5 分钟空闲回收兜底。
+
+## Step Code 兼容性
+
+本插件遵循 Step Code 声明式插件规范：仅使用受支持的清单字段与资源目录，不依赖 `entry`、`hooks` 或 `lspServers`。安装后请在 Step Code 的插件管理中导入；外部依赖或凭据缺失时会给出明确指引。

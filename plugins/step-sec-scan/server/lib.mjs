@@ -5,6 +5,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 export const SEVERITY_RANK = { critical: 4, high: 3, medium: 2, low: 1 };
 
@@ -29,6 +30,19 @@ export function isNoisePath(path) {
 }
 export function isPlaceholderValue(value) {
   return /^(x{3,}|0{8,}|your[_-]?.*|\$\{.*\}|\{\{.*\}\}|<.*>|changeme|placeholder|redacted|\[?redacted\]?|example.*|sample.*|dummy.*|fake.*|mock.*|test.*)$/i.test(value ?? '');
+}
+
+export function redactSecretEvidence(line) {
+  let redacted = String(line);
+  for (const pattern of SECRET_PATTERNS) {
+    const flags = pattern.re.flags.includes('g') ? pattern.re.flags : `${pattern.re.flags}g`;
+    redacted = redacted.replace(new RegExp(pattern.re.source, flags), '[REDACTED]');
+  }
+  return redacted.slice(0, 120);
+}
+
+export function secretFingerprint(value) {
+  return createHash('sha256').update(String(value)).digest('hex').slice(0, 12);
 }
 
 export function scanSecretsInText(diffText) {
@@ -56,7 +70,8 @@ export function scanSecretsInText(diffText) {
         line: lineNo,
         severity: noisy ? 'low' : 'critical',
         ...(noisy ? { noise: true, noiseReason: '测试/示例/文档路径，命中非占位值：降级 low 但不丢弃' } : {}),
-        evidence: line.slice(0, 120),
+        evidence: redactSecretEvidence(line),
+        fingerprint: secretFingerprint(value),
       });
       break; // 同一行只报首个命中，避免同一值被多条规则重复计数
     }

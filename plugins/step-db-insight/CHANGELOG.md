@@ -1,5 +1,11 @@
 # Changelog — step-db-insight
 
+## [1.3.2] - 2026-12-06
+
+### 修复
+
+- 受控写入改为单语句词法检查，拒绝多语句与注释走私，同时允许字符串内分号。
+
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格，版本号遵循 semver。
 
 ## [1.3.1] - 2026-10-22

@@ -87,3 +87,15 @@ versions:
     acceptance:
       - "非法容器/镜像名被拒绝且不触达 docker"
     risks: []
+  - version: "1.3.2"
+    type: patch
+    theme: Step Code 客户端规范适配
+    status: done
+    notes: "compose up 默认 dry-run 且需显式确认，统一写操作安全门禁。"
+    tasks:
+      - id: DM-132-1
+        title: "Step Code 客户端规范适配与交叉验证"
+        done: true
+    acceptance:
+      - "清单、资源、安全边界与仓库门禁通过"
+    risks: []

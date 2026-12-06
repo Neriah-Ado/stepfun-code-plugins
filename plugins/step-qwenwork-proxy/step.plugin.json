@@ -2,7 +2,7 @@
   "id": "step-qwenwork-proxy",
   "name": "Step QwenWork Proxy",
   "description": "通过 EasyCLIProxyAPI 将 14 个 QwenWork 客户端别名模型接入 Step Code：列出别名、检查代理状态并转发对话请求。",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "commands": [
     "commands/qwenwork.md"
   ],

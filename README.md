@@ -9,38 +9,38 @@
 
 ## 简介
 
-全部插件为声明式形态：`step.plugin.json` 清单 + `commands/` `skills/` Markdown 资源；需要进程能力的插件附带零依赖 MCP server（stdio JSON-RPC）。12 个首发插件均已达到 v1.3.0，其中 step-db-insight / step-api-forge / step-docker-mate / step-ci-fixer / step-sec-scan 已发布 v1.3.1 安全修复。社区贡献的 [step-context-archive](./plugins/step-context-archive)（PR #1）已发布 v1.0.0；[context-compaction](./plugins/context-compaction) 与 [step-matlab-plot](./plugins/step-matlab-plot) 已从独立仓库以完整历史并入。第二批 10 个新插件（shell 安全预检、env 管理、日志透视、正则实验台、许可合规、无障碍审计、monorepo 视角、TODO 工作流、测试数据、仓库地图）已发布 v1.0.0，均为纯声明式、零网络。
+全部插件为声明式形态：`step.plugin.json` 清单 + `commands/` `skills/` Markdown 资源；需要进程能力的插件附带零依赖 MCP server（stdio JSON-RPC）。各插件当前版本以下表为准；本轮已按 Step Code 客户端规范完成安全边界、异常兜底与元数据一致性复核。[context-compaction](./plugins/context-compaction) 与 [step-matlab-plot](./plugins/step-matlab-plot) 从独立仓库以完整历史并入，社区贡献的 [step-context-archive](./plugins/step-context-archive) 持续维护。
 
 ## 插件索引
 
 | 插件 | 版本 | 一句话定位 | 命令 / 工具入口 |
 | --- | --- | --- | --- |
-| [step-commit](./plugins/step-commit) | ![v1.3.0](https://img.shields.io/badge/version-1.3.0-blue) | Git 提交工作流套件 | `/commit` · `/commit-push-pr` · `/changelog` · `/release-pr` |
-| [step-test-guard](./plugins/step-test-guard) | ![v1.3.0](https://img.shields.io/badge/version-1.3.0-blue) | 测试守护循环 | `/test` · `/nightly-test` · `/bisect` · `/flaky` |
-| [step-context-archive](./plugins/step-context-archive) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | 上下文归档与召回：`/archive` 把已完成任务块原文落盘、`/recall` 按 stamp 取回；对话只留三点摘要索引 | `/archive` · `/recall` |
-| [context-compaction](./plugins/context-compaction) | ![v1.1.0](https://img.shields.io/badge/version-1.1.0-blue) | 上下文自动压缩：长会话生成结构化快照与机械压缩素材，新会话一句话续接 | `/compact` |
-| [step-matlab-plot](./plugins/step-matlab-plot) | ![v1.0.8](https://img.shields.io/badge/version-1.0.8-blue) | MATLAB 绘图：结构化规格生成 16 类图表，支持批量绘图、持久化会话与视觉读回 | `/matlab-plot` · MCP `matlab_plot` |
-| [step-qwenwork-proxy](./plugins/step-qwenwork-proxy) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | 通过 EasyCLIProxyAPI 转发 14 个 QwenWork 客户端别名模型 | `/qwenwork` · MCP `qwenwork_chat` |
-| [step-token-meter](./plugins/step-token-meter) | ![v1.3.0](https://img.shields.io/badge/version-1.3.0-blue) | 本地 Token 用量统计：聚合与成本粗估、HTML 报告，纯本地零网络 | `/usage` · MCP `get_usage` |
-| [step-docker-mate](./plugins/step-docker-mate) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | Docker/Compose 运维：MCP 查询/编排、崩溃归因、镜像瘦身，危险操作默认确认 | MCP `docker_ps` 等 · `/docker-health` |
-| [step-ci-fixer](./plugins/step-ci-fixer) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | CI 失败修复：日志抓取、失败分类、重跑闭环，支持挂机与 PR 评论交互 | `/ci-fix` · `/ci-watch` |
-| [step-fe-kit](./plugins/step-fe-kit) | ![v1.3.0](https://img.shields.io/badge/version-1.3.0-blue) | 前端套件：dev server 管理、视觉验证、一键发布 | `/dev` · `/publish` |
-| [step-sec-scan](./plugins/step-sec-scan) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | 安全审计：secret 扫描 + 依赖漏洞、基线与 SBOM、CI 卡点 | `/audit` · MCP `scan_secrets` |
-| [step-api-forge](./plugins/step-api-forge) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | OpenAPI 全链路：校验、TS/Python 客户端、mock、文档页、breaking diff | `/api-forge` · MCP `validate_spec` |
-| [step-db-insight](./plugins/step-db-insight) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | 数据库只读助手：schema 浏览、EXPLAIN 解读、受控写入 | `/db-insight` · MCP `read_query` |
-| [step-doc-gen](./plugins/step-doc-gen) | ![v1.3.0](https://img.shields.io/badge/version-1.3.0-blue) | 文档生成：README、API 参考、中文排版、站点骨架、一致性守护 | `/readme` · `/api-docs` · `/i18n-docs` · `/site-scaffold` · `/doc-guard` |
-| [step-cron-recipes](./plugins/step-cron-recipes) | ![v1.3.0](https://img.shields.io/badge/version-1.3.0-blue) | 定时任务模板库：6 模板 + 向导 + 变量系统 + 社区规范 | `/cron-recipe init` |
+| [step-commit](./plugins/step-commit) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | Git 提交工作流套件 | `/commit` · `/commit-push-pr` · `/changelog` · `/release-pr` |
+| [step-test-guard](./plugins/step-test-guard) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | 测试守护循环 | `/test` · `/nightly-test` · `/bisect` · `/flaky` |
+| [step-context-archive](./plugins/step-context-archive) | ![v1.0.1](https://img.shields.io/badge/version-1.0.1-blue) | 上下文归档与召回：`/archive` 把已完成任务块原文落盘、`/recall` 按 stamp 取回；对话只留三点摘要索引 | `/archive` · `/recall` |
+| [context-compaction](./plugins/context-compaction) | ![v1.1.1](https://img.shields.io/badge/version-1.1.1-blue) | 上下文自动压缩：长会话生成结构化快照与机械压缩素材，新会话一句话续接 | `/compact` |
+| [step-matlab-plot](./plugins/step-matlab-plot) | ![v1.0.9](https://img.shields.io/badge/version-1.0.9-blue) | MATLAB 绘图：结构化规格生成 16 类图表，支持批量绘图、持久化会话与视觉读回 | `/matlab-plot` · MCP `matlab_plot` |
+| [step-qwenwork-proxy](./plugins/step-qwenwork-proxy) | ![v1.0.1](https://img.shields.io/badge/version-1.0.1-blue) | 通过 EasyCLIProxyAPI 转发 14 个 QwenWork 客户端别名模型 | `/qwenwork` · MCP `qwenwork_chat` |
+| [step-token-meter](./plugins/step-token-meter) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | 本地 Token 用量统计：聚合与成本粗估、HTML 报告，纯本地零网络 | `/usage` · MCP `get_usage` |
+| [step-docker-mate](./plugins/step-docker-mate) | ![v1.3.2](https://img.shields.io/badge/version-1.3.2-blue) | Docker/Compose 运维：MCP 查询/编排、崩溃归因、镜像瘦身，危险操作默认确认 | MCP `docker_ps` 等 · `/docker-health` |
+| [step-ci-fixer](./plugins/step-ci-fixer) | ![v1.3.2](https://img.shields.io/badge/version-1.3.2-blue) | CI 失败修复：日志抓取、失败分类、重跑闭环，支持挂机与 PR 评论交互 | `/ci-fix` · `/ci-watch` |
+| [step-fe-kit](./plugins/step-fe-kit) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | 前端套件：dev server 管理、视觉验证、一键发布 | `/dev` · `/publish` |
+| [step-sec-scan](./plugins/step-sec-scan) | ![v1.3.2](https://img.shields.io/badge/version-1.3.2-blue) | 安全审计：secret 扫描 + 依赖漏洞、基线与 SBOM、CI 卡点 | `/audit` · MCP `scan_secrets` |
+| [step-api-forge](./plugins/step-api-forge) | ![v1.3.2](https://img.shields.io/badge/version-1.3.2-blue) | OpenAPI 全链路：校验、TS/Python 客户端、mock、文档页、breaking diff | `/api-forge` · MCP `validate_spec` |
+| [step-db-insight](./plugins/step-db-insight) | ![v1.3.2](https://img.shields.io/badge/version-1.3.2-blue) | 数据库只读助手：schema 浏览、EXPLAIN 解读、受控写入 | `/db-insight` · MCP `read_query` |
+| [step-doc-gen](./plugins/step-doc-gen) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | 文档生成：README、API 参考、中文排版、站点骨架、一致性守护 | `/readme` · `/api-docs` · `/i18n-docs` · `/site-scaffold` · `/doc-guard` |
+| [step-cron-recipes](./plugins/step-cron-recipes) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | 定时任务模板库：6 模板 + 向导 + 变量系统 + 社区规范 | `/cron-recipe init` |
 | [step-marketplace-cc](./plugins/step-marketplace-cc) | ![v1.3.0](https://img.shields.io/badge/version-1.3.0-blue) | Claude Code 插件市场桥：兼容性检查/修补/收录目录 | 兼容性检查 · `catalog.json` |
-| [step-shell-safety](./plugins/step-shell-safety) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | Shell 命令安全预检：副作用解释与风险分级、更安全替代、项目风险白名单 | `/shell-check` · `/risk-baseline` |
-| [step-env-vault](./plugins/step-env-vault) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | .env 管理：缺漏对比（值脱敏）、生成可入库的 `.env.example` | `/env-diff` · `/env-example` |
-| [step-log-lens](./plugins/step-log-lens) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | 日志透视：错误聚类与时间线、截断喂模型、报告落盘、凭据脱敏 | `/log-analyze` · `/log-tail` |
-| [step-regex-lab](./plugins/step-regex-lab) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | 正则实验台：逐段解释、正反用例表、ReDoS 风险检测、样例归纳 | `/regex-check` · `/regex-gen` |
-| [step-license-guard](./plugins/step-license-guard) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | 依赖许可合规：SPDX 分级审计、报告落盘、源文件 SPDX 头维护 | `/license-audit` · `/license-header` |
-| [step-a11y-check](./plugins/step-a11y-check) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | 无障碍静态审计：七类反模式映射 WCAG、定点最小 diff 修复 | `/a11y-audit` · `/a11y-fix` |
-| [step-workspace](./plugins/step-workspace) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | monorepo 视角：依赖闭包算受影响包、依赖图与环检测 | `/affected` · `/workspace-graph` |
-| [step-todo-flow](./plugins/step-todo-flow) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | TODO 工作流：TODO.md 增删改查（写盘先 diff）、需求拆分带验收标准 | `/todo` · `/todo-plan` |
-| [step-mock-data](./plugins/step-mock-data) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | 测试数据：按 schema 生成虚构数据、真实样例格式保持脱敏 | `/mock-data` · `/mask-data` |
-| [step-repo-map](./plugins/step-repo-map) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | 仓库认知：目录树+职责+热点导图、新人上手路径（标注验证状态） | `/repo-map` · `/onboard` |
+| [step-shell-safety](./plugins/step-shell-safety) | ![v1.0.1](https://img.shields.io/badge/version-1.0.1-blue) | Shell 命令安全预检：副作用解释与风险分级、更安全替代、项目风险白名单 | `/shell-check` · `/risk-baseline` |
+| [step-env-vault](./plugins/step-env-vault) | ![v1.0.1](https://img.shields.io/badge/version-1.0.1-blue) | .env 管理：缺漏对比（值脱敏）、生成可入库的 `.env.example` | `/env-diff` · `/env-example` |
+| [step-log-lens](./plugins/step-log-lens) | ![v1.0.1](https://img.shields.io/badge/version-1.0.1-blue) | 日志透视：错误聚类与时间线、截断喂模型、报告落盘、凭据脱敏 | `/log-analyze` · `/log-tail` |
+| [step-regex-lab](./plugins/step-regex-lab) | ![v1.0.1](https://img.shields.io/badge/version-1.0.1-blue) | 正则实验台：逐段解释、正反用例表、ReDoS 风险检测、样例归纳 | `/regex-check` · `/regex-gen` |
+| [step-license-guard](./plugins/step-license-guard) | ![v1.0.1](https://img.shields.io/badge/version-1.0.1-blue) | 依赖许可合规：SPDX 分级审计、报告落盘、源文件 SPDX 头维护 | `/license-audit` · `/license-header` |
+| [step-a11y-check](./plugins/step-a11y-check) | ![v1.0.1](https://img.shields.io/badge/version-1.0.1-blue) | 无障碍静态审计：七类反模式映射 WCAG、定点最小 diff 修复 | `/a11y-audit` · `/a11y-fix` |
+| [step-workspace](./plugins/step-workspace) | ![v1.0.1](https://img.shields.io/badge/version-1.0.1-blue) | monorepo 视角：依赖闭包算受影响包、依赖图与环检测 | `/affected` · `/workspace-graph` |
+| [step-todo-flow](./plugins/step-todo-flow) | ![v1.0.1](https://img.shields.io/badge/version-1.0.1-blue) | TODO 工作流：TODO.md 增删改查（写盘先 diff）、需求拆分带验收标准 | `/todo` · `/todo-plan` |
+| [step-mock-data](./plugins/step-mock-data) | ![v1.0.1](https://img.shields.io/badge/version-1.0.1-blue) | 测试数据：按 schema 生成虚构数据、真实样例格式保持脱敏 | `/mock-data` · `/mask-data` |
+| [step-repo-map](./plugins/step-repo-map) | ![v1.0.1](https://img.shields.io/badge/version-1.0.1-blue) | 仓库认知：目录树+职责+热点导图、新人上手路径（标注验证状态） | `/repo-map` · `/onboard` |
 
 ## 仓库结构（monorepo）
 

@@ -33,3 +33,15 @@ versions:
       - "密钥仅从环境变量读取，日志与文档不包含密钥"
     risks:
       - "需要本机 EasyCLIProxyAPI 已配置有效 QwenWork OAuth provider"
+  - version: "1.0.1"
+    type: patch
+    theme: Step Code 客户端规范适配
+    status: done
+    notes: "完成 Step Code 声明式插件规范、安全边界与文档兼容性复核。"
+    tasks:
+      - id: QWP-101-1
+        title: "Step Code 客户端规范适配与交叉验证"
+        done: true
+    acceptance:
+      - "清单、资源、安全边界与仓库门禁通过"
+    risks: []

@@ -1,5 +1,11 @@
 # Changelog — step-api-forge
 
+## [1.3.2] - 2026-12-06
+
+### 修复
+
+- 工具级异常兜底，畸形 OpenAPI 输入不再终止 MCP 进程。
+
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格，版本号遵循 semver。
 
 ## [1.3.1] - 2026-10-22

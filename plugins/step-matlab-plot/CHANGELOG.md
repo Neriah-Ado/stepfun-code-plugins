@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [1.0.10] - 2026-12-06
+
+### 修复
+
+- 新增 macOS /Applications/MATLAB_R*.app 自动发现与多版本排序；会话 daemon 使用独立进程组并在 macOS/Linux 清理整棵进程树。
+
 ## [1.0.9] - 2026-12-06
 
 ### 修复

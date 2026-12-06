@@ -23,6 +23,7 @@
 - MATLAB R2019a+（`-batch`；更早版本自动回退 `-nodisplay -nosplash -r`）。
 - 运行插件 server：Node 18+；运行测试与真机验证脚本（用到 `import.meta.dirname`）：Node 20.11+。
 - MATLAB 不在 PATH 时用 `MATLAB_MATE_BIN` 或 `MATLAB_MATE_ROOT` 指定。
+- macOS 会自动发现 `/Applications/MATLAB_R*.app`；多版本并存时选择版本号最高者。Apple Silicon 需使用 MathWorks 原生安装包或 Rosetta 2。
 
 ## 安装（StepCode 客户端）
 

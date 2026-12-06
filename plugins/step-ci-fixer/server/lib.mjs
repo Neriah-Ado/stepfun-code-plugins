@@ -25,7 +25,7 @@ const clampBytes = (value, fallback = 16 * 1024) => {
 export const GH_MISSING_GUIDANCE = [
   '未检测到 GitHub CLI（gh）。请安装并登录后重试：',
   '- Windows: `winget install GitHub.cli` / `scoop install gh` / `choco install gh`',
-  '- macOS: `brew install gh`',
+  '- macOS: `brew install gh`（Apple Silicon / Intel 均适用）',
   '安装后执行 `gh auth login` 完成认证（或设置 GITHUB_TOKEN 环境变量），再重跑本工具。',
 ].join('\n');
 

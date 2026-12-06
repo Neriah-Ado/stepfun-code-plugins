@@ -65,8 +65,8 @@ python scripts/compress_session.py <会话记录文件> --out .agent/snapshot-ma
 
 ```bash
 python tests/validate_skill.py                       # SKILL.md 合规校验
-python scripts/compress_session.py tests/fixture.jsonl --out /tmp/out.md   # 脚本冒烟
-python scripts/compress_session.py tests/fixture.txt --out /tmp/out2.md
+python scripts/compress_session.py tests/fixture.jsonl --out .stepcode/tmp/out.md   # 脚本冒烟
+python scripts/compress_session.py tests/fixture.txt --out .stepcode/tmp/out2.md
 ```
 
 ## 版本

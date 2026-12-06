@@ -3,19 +3,40 @@
  * 解析 RESULT 回传行、错误分类。测试缝：MATLAB_MATE_FAKE 指向 node 脚本。
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync, unlinkSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { execInSession, stopSession, sessionStatus } from './session.mjs';
 
 export const INSTALL_GUIDANCE = [
   '未检测到可用的 MATLAB。请安装/配置后重试：',
   '- 安装 MATLAB R2019a 或更高版本（`-batch` 需要 R2019a+；更旧版本自动回退 `-nodisplay -r` 模式）',
-  '- 确认命令行可用：Windows 安装器勾选 "Add MATLAB to PATH"，或手动把 <MATLABROOT>\\bin 加入 PATH',
-  '- 也可用环境变量指定：MATLAB_MATE_BIN=D:\\Matlab\\bin\\matlab.exe（或 MATLAB_MATE_ROOT=<MATLABROOT>）',
+  '- Windows：安装器勾选 "Add MATLAB to PATH"，或手动把 <MATLABROOT>\\bin 加入 PATH',
+  '- macOS：自动发现 /Applications/MATLAB_R*.app；也可设置 MATLAB_MATE_BIN=/Applications/MATLAB_R2024b.app/bin/matlab',
+  '- Linux：确保 matlab 在 PATH 中，或设置 MATLAB_MATE_ROOT=<MATLABROOT>',
+  '- 也可用环境变量指定：MATLAB_MATE_BIN=<MATLAB 可执行文件>（或 MATLAB_MATE_ROOT=<MATLABROOT>）',
   '- 无 MATLAB 的 CI/验证环境：用 MATLAB_MATE_FAKE 指向测试缝脚本（见 README「无 MATLAB 验证」）',
 ].join('\n');
 
 const isWin = process.platform === 'win32';
+const isMac = process.platform === 'darwin';
+
+export function matlabAppCandidates(appsDir = '/Applications') {
+  try {
+    return readdirSync(appsDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && /^MATLAB_R\d{4}[a-z]\.app$/i.test(entry.name))
+      .map((entry) => entry.name)
+      .sort((left, right) => {
+        const version = (name) => {
+          const match = /^MATLAB_R(\d{4})([a-z])\.app$/i.exec(name);
+          return Number(match?.[1] ?? 0) * 2 + (match?.[2]?.toLowerCase() === 'b' ? 1 : 0);
+        };
+        return version(right) - version(left);
+      })
+      .map((name) => join(appsDir, name, 'bin', 'matlab'));
+  } catch {
+    return [];
+  }
+}
 
 function candidateBins(env) {
   const list = [];
@@ -24,6 +45,7 @@ function candidateBins(env) {
     const root = env.MATLAB_MATE_ROOT.trim();
     list.push(join(root, 'bin', isWin ? 'matlab.exe' : 'matlab'));
   }
+  if (isMac) list.push(...matlabAppCandidates());
   list.push(isWin ? 'matlab.exe' : 'matlab');
   return list;
 }

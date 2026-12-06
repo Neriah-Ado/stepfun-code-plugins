@@ -245,7 +245,7 @@ function stateFromProc(proc, outDir, dirs, logFile, fake) {
   return state;
 }
 
-/** 杀进程树（Windows 上 matlab.exe 只是启动器，MATLAB.exe worker 是孙进程） */
+/** 杀进程树：Windows 用 taskkill；macOS/Linux 用独立进程组，避免 MATLAB worker 遗留。 */
 function killTree(proc) {
   if (!proc?.pid) return;
   if (isWin) {
@@ -254,6 +254,8 @@ function killTree(proc) {
       return;
     } catch { /* 落到信号 */ }
   }
+  try { process.kill(-proc.pid, 'SIGTERM'); } catch { /* 忽略 */ }
+  try { process.kill(-proc.pid, 'SIGKILL'); } catch { /* 忽略 */ }
   try { proc.kill('SIGTERM'); } catch { /* 忽略 */ }
   try { proc.kill('SIGKILL'); } catch { /* 忽略 */ }
 }
@@ -278,9 +280,10 @@ async function startSession(outDir, env) {
   try { unlinkSync(join(dirs.base, 'stop')); } catch { /* 忽略 */ }
 
   const stmt = `cd('${dirs.scripts.replace(/\\/g, '/').replace(/'/g, "''")}'); sessionDaemon('${dirs.base.replace(/\\/g, '/').replace(/'/g, "''")}', ${idleMs});`;
+  const spawnOptions = { stdio: ['ignore', 'pipe', 'pipe'], shell: false, detached: !isWin };
   const proc = env.MATLAB_MATE_FAKE
-    ? spawn(process.execPath, [env.MATLAB_MATE_FAKE, '-batch', stmt], { stdio: ['ignore', 'pipe', 'pipe'] })
-    : spawn(bin.bin, ['-batch', stmt], { stdio: ['ignore', 'pipe', 'pipe'] });
+    ? spawn(process.execPath, [env.MATLAB_MATE_FAKE, '-batch', stmt], spawnOptions)
+    : spawn(bin.bin, ['-batch', stmt], spawnOptions);
   const state = stateFromProc(proc, outDir, dirs, logFile, Boolean(env.MATLAB_MATE_FAKE));
 
   // 与"进程提前退出/启动错误"赛跑：MATLAB 缺失或起不来时秒级失败

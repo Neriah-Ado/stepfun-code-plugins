@@ -33,6 +33,7 @@ node tests/validate.mjs   # 含 9 条对抗样本的只读守卫测试
 ## 边界与限制
 
 - **所需凭据**：`DATABASE_URL`。未配置时输出 export 示例与安全提示；连接串禁止落盘、打印或提交。
+- **macOS**：`brew install libpq`，将 `/opt/homebrew/opt/libpq/bin`（Apple Silicon）或 `/usr/local/opt/libpq/bin`（Intel）加入 `PATH`。
 - 连接串**不会**作为 `psql` 的 argv：插件解析后经 `PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE`（及 `sslmode` 等）环境变量传给子进程，避免密码出现在进程列表或审计日志。
 - `describe_table` / `sample_rows` 的表名走标识符白名单（`[A-Za-z_][A-Za-z0-9_$]*`，可 `schema.table`，长度上限 63）。
 - **插件白名单不是沙箱**：真正的安全边界是数据库只读账号（仅 `GRANT SELECT`）或只读事务，请勿用超级用户连接。

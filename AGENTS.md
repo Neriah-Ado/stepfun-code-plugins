@@ -5,7 +5,7 @@
 
 ## 1. 项目目标
 
-为 Step Code（阶跃星辰终端 AI Agent，github.com/stepfun-ai/Step-Code，MIT）开发与维护 15 个第三方插件，全部达到 v1.0.0+。插件为声明式形态：`step.plugin.json` 清单 + `skills/` `commands/` 目录（Markdown）+ 可选独立 MCP Server 进程。
+为 Step Code（阶跃星辰终端 AI Agent，github.com/stepfun-ai/Step-Code，MIT）开发与维护 25 个可安装插件及 1 个市场桥接工具，全部达到 v1.0.0+。插件为声明式形态：`step.plugin.json` 清单 + `skills/` `commands/` `agents/` 目录（Markdown）+ 可选独立 MCP Server 进程。官方清单字段包括 `id`、`name`、`description`、`version`、`entry`、`skills`、`agents`、`commands`、`mcpServers`、`provision`；其中 `entry` 仅记录不加载，`mcpServers` 支持对象或插件内相对 JSON 路径。
 
 ## 2. 目录结构
 
@@ -44,13 +44,13 @@ stepcode-plugins/
 
 ## 5. 全局约束（红线，任何任务不得违反）
 
-- **C1 MCP-first**：插件逻辑放独立 MCP Server 进程或 Markdown 提示词；不依赖 `entry` 可执行扩展（当前 Step Code 只记录不加载）。
-- **C2 无 hooks / 无 lspServers**：清单不写这两个字段（不支持），需要事件拦截时用 MCP 工具变通。
+- **C1 MCP-first**：插件逻辑放独立 MCP Server 进程或 Markdown 提示词；官方清单支持 `entry`，但当前仅记录不加载，插件不得依赖它执行。
+- **C2 无 hooks / 无 lspServers**：官方当前清单不支持这两个字段，不得写入；需要事件拦截时用 MCP 工具变通。
 - **C3 声明式安装**：所有文件随清单目录复制分发，不写安装脚本改用户配置。
 - **C4 密钥管理**：一切凭据走 `provision.requiresEnv` 或 `mcpServers.env`，代码零硬编码密钥；未配置时输出 `/login` 或 export 引导。
 - **C5 Token 经济**：喂给模型的日志/上下文先截断（如 CI 日志只取最后 N KB 错误段）；长输出落盘文件后给路径，不内联全文。
-- **C6 Windows 兼容**：本机为 Windows 11 + Git Bash，脚本路径用正斜杠，避免仅 POSIX 的命令。
-- **C7 上游可变性**：Step Code 处于早期（2026-09-22 开源），实现前先核对官方仓库最新 release notes 中插件相关变更；发现 `entry`/hooks/市场目录开放时，在对应插件 `plugin.yaml` 追加 `adaptation_notes`。
+- **C6 跨平台兼容**：同时验证 Windows、macOS（Apple Silicon/Intel）与 Linux；脚本路径用正斜杠，避免仅 POSIX 或仅 Windows 的命令。macOS 外部依赖优先使用 Homebrew，MATLAB 支持 `/Applications/MATLAB_R*.app` 自动发现。
+- **C7 上游可变性**：Step Code 处于早期，实现前先核对官方插件文档与仓库最新 release notes；官方已支持 `entry`（仅记录）、`agents` 与 `mcpServers` 路径声明。安装/卸载 MCP 插件后需重启客户端并用 `/mcp` 验证。
 - **C8 MCP 边界**：MCP server 一律 stdio JSON-RPC，**无认证、无审计日志**——安全边界是启动它的宿主进程；不得把 stdio 桥接为网络/tcp 或暴露到公网。MCP 工具调用 ≠ 用户授权：危险/写操作仍需人类在宿主侧确认，插件内 `confirm` 参数只是显式语义而非权限系统（security-A C-07）。
 
 ## 6. 技术栈约定

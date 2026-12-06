@@ -110,3 +110,15 @@ versions:
     acceptance:
       - "现有门禁与 optimization 回归测试通过"
     risks: []
+  - version: "1.3.4"
+    type: patch
+    theme: macOS 适配与实机诊断
+    status: done
+    notes: "git 历史扫描临时文件改为项目内 .stepcode/tmp，避免硬编码 /tmp。"
+    tasks:
+      - id: SS-134-1
+        title: "macOS 适配与实机诊断"
+        done: true
+    acceptance:
+      - "macOS CI 与 doctor 诊断通过"
+    risks: []

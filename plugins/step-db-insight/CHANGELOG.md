@@ -1,5 +1,11 @@
 # Changelog — step-db-insight
 
+## [1.3.4] - 2026-12-06
+
+### 修复
+
+- 补充 macOS libpq 安装、PATH 配置与 DATABASE_URL 注入指引。
+
 ## [1.3.3] - 2026-12-06
 
 ### 修复

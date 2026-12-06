@@ -10,7 +10,8 @@ import { readdirSync } from 'node:fs';
 export const CREDENTIAL_GUIDANCE = [
   '未检测到 DATABASE_URL 环境变量。请安全配置后重试：',
   '- PowerShell：$env:DATABASE_URL = "postgres://user:pass@host:5432/db"',
-  '- Git Bash：export DATABASE_URL="postgres://user:pass@host:5432/db"',
+  '- Git Bash / macOS / Linux：export DATABASE_URL="postgres://user:pass@host:5432/db"',
+  '- macOS 缺少 psql 时：brew install libpq，并将 /opt/homebrew/opt/libpq/bin 或 /usr/local/opt/libpq/bin 加入 PATH',
   '安全提示：连接串含密码，仅注入当前会话环境，禁止写入文件或提交到仓库（C4）。',
   '只读边界：插件内的语句白名单/标识符白名单只防误操作，**真正的边界是数据库只读账号**（仅 GRANT SELECT）或只读事务；不要用超级用户连接（C-01）。',
   '连接串不会被放进 psql 的 argv：工具会解析后经 PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE 环境变量传给子进程，避免进程列表泄露密码（C-02）。',

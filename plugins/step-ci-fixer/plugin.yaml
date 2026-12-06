@@ -124,3 +124,15 @@ versions:
     acceptance:
       - "现有门禁与 optimization 回归测试通过"
     risks: []
+  - version: "1.3.4"
+    type: patch
+    theme: macOS 适配与实机诊断
+    status: done
+    notes: "补充 macOS Homebrew 安装与认证指引，保留原有跨平台降级路径。"
+    tasks:
+      - id: CF-134-1
+        title: "macOS 适配与实机诊断"
+        done: true
+    acceptance:
+      - "macOS CI 与 doctor 诊断通过"
+    risks: []

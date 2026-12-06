@@ -42,6 +42,7 @@ node tests/validate.mjs   # 含 fake-gh 端到端与降级路径
 ## 边界与限制
 
 - **所需凭据**：`GITHUB_TOKEN`。未配置时提示 `gh auth login` 或 export 指引，不裸报错；插件零硬编码凭据。
+- **macOS**：`brew install gh`，然后 `gh auth login`；Apple Silicon 与 Intel 均适用。
 - 参数安全：`runId`/`prNumber` 只接受正整数，`--limit` 收敛到 1..100，`--workflow` 以 `--workflow=<name>` 等号形式传值并拒绝前导 `-`/控制符，避免参数被 gh 当作选项。
 - 修复闭环上限 3 轮，超限转人工；push 前必须获得用户确认。
 - MCP server 走 stdio JSON-RPC，**无认证、无审计日志**：安全边界即启动它的宿主进程（stdio 继承宿主信任）。

@@ -103,7 +103,7 @@ The plugin manifests also provide `.claude-plugin` compatibility: Claude Code us
 
 ```bash
 python plugins/context-compaction/tests/validate_plugin.py    # manifest/marketplace/SKILL compliance checks
-python plugins/context-compaction/skills/context-compaction/scripts/compress_session.py plugins/context-compaction/tests/fixture.jsonl --out /tmp/out.md
+python plugins/context-compaction/skills/context-compaction/scripts/compress_session.py plugins/context-compaction/tests/fixture.jsonl --out .stepcode/tmp/out.md
 ```
 
 ## Version

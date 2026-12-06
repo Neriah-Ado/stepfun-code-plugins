@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { aggregate } from '../plugins/step-token-meter/server/lib.mjs';
 import { proxyStatus, ProxyError } from '../plugins/step-qwenwork-proxy/server/proxy.mjs';
 import { readOnlyQuery, buildWriteConfirmation } from '../plugins/step-db-insight/server/lib.mjs';
+import { matlabAppCandidates } from '../plugins/step-matlab-plot/server/exec.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const servers = [
@@ -27,6 +30,20 @@ for (const plugin of servers) {
     assert.deepEqual(messages[1].result, {});
   });
 }
+
+test('matlab macOS app discovery selects the newest release', () => {
+  const root = mkdtempSync(join(tmpdir(), 'matlab-apps-'));
+  try {
+    for (const name of ['MATLAB_R2023b.app', 'MATLAB_R2024a.app', 'MATLAB_R2024b.app', 'Other.app']) mkdirSync(join(root, name));
+    assert.deepEqual(matlabAppCandidates(root), [
+      join(root, 'MATLAB_R2024b.app', 'bin', 'matlab'),
+      join(root, 'MATLAB_R2024a.app', 'bin', 'matlab'),
+      join(root, 'MATLAB_R2023b.app', 'bin', 'matlab'),
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('token-meter aggregation treats __proto__ as data', () => {
   const before = {}.input;

@@ -22,7 +22,7 @@ description: 安全审计方法论：secret 模式识别、误报降噪、依赖
 ## 扫描范围与 git 历史（C-06）
 
 - 内置 `scan_secrets` 的范围是**传入的 diff/文本**（默认 staged 增量，`--full` 为工作树全量文本）；它**不会**自动遍历 git 历史。
-- 历史扫描是显式步骤：`git log -p --all > /tmp/history.diff` 后把内容传给 `scan_secrets` 的 `diffText`（该格式已被解析器支持）；或用 `gitleaks detect --log-opts=--all` 做二进制级扫描。历史扫描通常较慢且噪声更多，建议只在轮换/审计时执行。
+- 历史扫描是显式步骤：`git log -p --all > .stepcode/tmp/history.diff` 后把内容传给 `scan_secrets` 的 `diffText`（该格式已被解析器支持）；或用 `gitleaks detect --log-opts=--all` 做二进制级扫描。历史扫描通常较慢且噪声更多，建议只在轮换/审计时执行。
 - 已删除文件与旧 tag 中的凭据同样需要历史扫描；命中后按「轮换 > 清历史 > 报告」处置。
 
 ## pre-commit hook 集成模式（SS-110-2）

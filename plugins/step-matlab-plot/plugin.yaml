@@ -220,3 +220,15 @@ versions:
     acceptance:
       - "清单、资源、安全边界与仓库门禁通过"
     risks: []
+  - version: "1.0.10"
+    type: patch
+    theme: macOS 适配与实机诊断
+    status: done
+    notes: "新增 macOS /Applications/MATLAB_R*.app 自动发现与多版本排序；会话 daemon 使用独立进程组并在 macOS/Linux 清理整棵进程树。"
+    tasks:
+      - id: SMP-1010-1
+        title: "macOS 适配与实机诊断"
+        done: true
+    acceptance:
+      - "macOS CI 与 doctor 诊断通过"
+    risks: []

@@ -103,7 +103,7 @@
 
 ```bash
 python plugins/context-compaction/tests/validate_plugin.py    # 清单/市场/SKILL 合规校验
-python plugins/context-compaction/skills/context-compaction/scripts/compress_session.py plugins/context-compaction/tests/fixture.jsonl --out /tmp/out.md
+python plugins/context-compaction/skills/context-compaction/scripts/compress_session.py plugins/context-compaction/tests/fixture.jsonl --out .stepcode/tmp/out.md
 ```
 
 ## 版本

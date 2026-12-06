@@ -126,6 +126,11 @@
       "name": "step-qwenwork-proxy",
       "description": "通过 EasyCLIProxyAPI 将 14 个 QwenWork 客户端别名模型接入 Step Code：别名列表、代理状态检查与对话转发",
       "source": "./plugins/step-qwenwork-proxy"
+    },
+    {
+      "name": "step-plugin-market",
+      "description": "Step Code 插件市场：目录发现、搜索、兼容性检查、安装管理、收藏分组、备份恢复、更新检查与诊断",
+      "source": "./plugins/step-plugin-market"
     }
   ]
 }

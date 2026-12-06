@@ -1,0 +1,22 @@
+{
+  "id": "step-plugin-market",
+  "name": "Step Plugin Market",
+  "description": "Step Code 插件市场：发现、搜索、兼容性检查、安装/卸载、收藏分组、备份恢复、更新检查与诊断。零第三方运行时依赖。",
+  "version": "1.0.0",
+  "commands": [
+    "commands/find-plugin.md"
+  ],
+  "skills": [
+    "skills/plugin-market/SKILL.md"
+  ],
+  "mcpServers": {
+    "step-plugin-market": {
+      "command": "node",
+      "args": [
+        "server/index.mjs"
+      ],
+      "startup_timeout_sec": 15,
+      "tool_timeout_sec": 130
+    }
+  }
+}

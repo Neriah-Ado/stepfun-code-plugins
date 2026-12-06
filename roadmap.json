@@ -376,6 +376,16 @@
       "spec": "plugins/step-qwenwork-proxy/plugin.yaml",
       "status": "done",
       "latest_version": "1.0.2"
+    },
+    {
+      "id": "step-plugin-market",
+      "abbr": "SPM",
+      "priority": "P1",
+      "form": "mcp",
+      "effort": "M",
+      "spec": "plugins/step-plugin-market/plugin.yaml",
+      "status": "done",
+      "latest_version": "1.0.0"
     }
   ]
 }

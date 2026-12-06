@@ -1,0 +1,37 @@
+id: step-plugin-market
+name: Step Plugin Market
+description: "Step Code 插件市场：目录发现、搜索、兼容性、安装管理、收藏分组、备份恢复、更新检查与诊断"
+form: mcp
+priority: P1
+effort: M
+status: done
+manifest: step.plugin.json
+requires_env: []
+verify:
+  - "node --test tests/plugin-market.test.mjs"
+  - "node scripts/doctor.mjs"
+versions:
+  - version: "1.0.0"
+    type: major
+    theme: DSH Market 等价能力移植
+    status: done
+    notes: "以 Step Code 声明式 MCP 形式移植目录发现、搜索、兼容性、安装管理、收藏分组、备份恢复、更新检查与诊断；不依赖 DSH UI/Cordis/pnpm。"
+    tasks:
+      - id: SPM-100-1
+        title: "目录读取、校验、缓存与分页搜索"
+        done: true
+      - id: SPM-100-2
+        title: "兼容性检查与安装/卸载 dry-run"
+        done: true
+      - id: SPM-100-3
+        title: "收藏、分组、备注、备份恢复与诊断"
+        done: true
+      - id: SPM-100-4
+        title: "命令、技能、README 与测试"
+        done: true
+    acceptance:
+      - "目录搜索、详情与安装计划可用"
+      - "所有写操作默认 dry-run 且 confirm 严格布尔"
+      - "有界读取、分页、缓存与稀疏克隆避免无界资源占用"
+    risks:
+      - "社区目录主要为 DSH/Cordis 插件，需逐插件验证 Step Code 兼容性"

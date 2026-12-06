@@ -3,7 +3,7 @@
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](./LICENSE)
 [![Step Code](https://img.shields.io/badge/Step%20Code-plugin%20collection-111111.svg)](https://github.com/stepfun-ai/Step-Code)
 
-为 [Step Code](https://github.com/stepfun-ai/Step-Code)（阶跃星辰终端 AI Agent）提供 26 个可组合的插件：从提交、测试、CI 到容器、数据库、安全、文档、上下文压缩、MATLAB 绘图、许可合规与仓库认知。
+为 [Step Code](https://github.com/stepfun-ai/Step-Code)（阶跃星辰终端 AI Agent）提供 27 个可组合的插件：从提交、测试、CI 到容器、数据库、安全、文档、上下文压缩、MATLAB 绘图、许可合规与仓库认知。
 
 > **语言策略**：对外文档统一使用简体中文，不提供 `README.en.md`。插件命令、技能提示词与目标用户均以中文为主；发布说明单独采用「中文 + English」双语，避免维护两套容易漂移的并列 README。英文读者可通过发布说明的 English 段与各插件的命令/工具表获取关键信息。
 
@@ -21,6 +21,7 @@
 | [context-compaction](./plugins/context-compaction) | ![v1.1.3](https://img.shields.io/badge/version-1.1.3-blue) | 上下文自动压缩：长会话生成结构化快照与机械压缩素材，新会话一句话续接 | `/compact` |
 | [step-matlab-plot](./plugins/step-matlab-plot) | ![v1.0.10](https://img.shields.io/badge/version-1.0.10-blue) | MATLAB 绘图：结构化规格生成 16 类图表，支持批量绘图、持久化会话与视觉读回 | `/matlab-plot` · MCP `matlab_plot` |
 | [step-qwenwork-proxy](./plugins/step-qwenwork-proxy) | ![v1.0.2](https://img.shields.io/badge/version-1.0.2-blue) | 通过 EasyCLIProxyAPI 转发 14 个 QwenWork 客户端别名模型 | `/qwenwork` · MCP `qwenwork_chat` |
+| [step-plugin-market](./plugins/step-plugin-market) | ![v1.0.0](https://img.shields.io/badge/version-1.0.0-blue) | Step Code 插件市场：发现、搜索、兼容性、安装管理、收藏分组、备份与诊断 | `/find-plugin` · MCP `catalog_search` |
 | [step-token-meter](./plugins/step-token-meter) | ![v1.3.2](https://img.shields.io/badge/version-1.3.2-blue) | 本地 Token 用量统计：聚合与成本粗估、HTML 报告，纯本地零网络 | `/usage` · MCP `get_usage` |
 | [step-docker-mate](./plugins/step-docker-mate) | ![v1.3.3](https://img.shields.io/badge/version-1.3.3-blue) | Docker/Compose 运维：MCP 查询/编排、崩溃归因、镜像瘦身，危险操作默认确认 | MCP `docker_ps` 等 · `/docker-health` |
 | [step-ci-fixer](./plugins/step-ci-fixer) | ![v1.3.4](https://img.shields.io/badge/version-1.3.4-blue) | CI 失败修复：日志抓取、失败分类、重跑闭环，支持挂机与 PR 评论交互 | `/ci-fix` · `/ci-watch` |
@@ -48,7 +49,7 @@
 
 | 路径 | 来源仓库 | 说明 |
 | --- | --- | --- |
-| [plugins/](./plugins/) | — | 25 个可安装插件 + 1 个市场桥接工具（`step.plugin.json` + `commands/` + `skills/`） |
+| [plugins/](./plugins/) | — | 26 个可安装插件 + 1 个市场桥接工具（`step.plugin.json` + `commands/` + `skills/`） |
 | [apps/stepfun-code-gui](./apps/stepfun-code-gui/) | `Neriah-Ado/stepfun-code-gui` | 子代理编排可视化面板（gateway + web，独立应用） |
 | [apps/stepfun-usage-monitor](./apps/stepfun-usage-monitor/) | `Neriah-Ado/stepfun-usage-monitor` | 会话级 Token 实时速率监控（Electron 大屏，独立应用） |
 | [themes/dsh-resident-theme](./themes/dsh-resident-theme/) | `Neriah-Ado/dsh-resident-theme` | DeepSeek Harness 红后主题插件（开屏动画/界面主题/品牌标识） |
@@ -90,11 +91,11 @@ python -m unittest discover -s tests -p "test_*.py"
 node scripts/doctor.mjs
 ```
 
-其中 `optimization.test.mjs` 覆盖 MCP 协议存活、token-meter 原型安全、数据库超长 SQL、代理流式超时与超大响应取消等回归场景；Python 测试覆盖上下文压缩的流式解析与输出边界；`doctor.mjs` 会校验全部清单并实际启动 8 个 MCP server 完成握手。四个门禁同时由 GitHub Actions 在 push / PR 时于 ubuntu、windows 与 macos 三平台运行（[`.github/workflows/validate.yml`](./.github/workflows/validate.yml)）。
+其中 `optimization.test.mjs` 覆盖 MCP 协议存活、token-meter 原型安全、数据库超长 SQL、代理流式超时与超大响应取消等回归场景；Python 测试覆盖上下文压缩的流式解析与输出边界；`doctor.mjs` 会校验全部清单并实际启动 9 个 MCP server 完成握手。四个门禁同时由 GitHub Actions 在 push / PR 时于 ubuntu、windows 与 macos 三平台运行（[`.github/workflows/validate.yml`](./.github/workflows/validate.yml)）。
 
 ## 安全边界（MCP）
 
-8 个 MCP server（step-token-meter / step-docker-mate / step-ci-fixer / step-sec-scan / step-api-forge / step-db-insight / step-matlab-plot / step-qwenwork-proxy）均为 **stdio JSON-RPC、零第三方依赖**：
+9 个 MCP server（step-token-meter / step-docker-mate / step-ci-fixer / step-sec-scan / step-api-forge / step-db-insight / step-matlab-plot / step-qwenwork-proxy / step-plugin-market）均为 **stdio JSON-RPC、零第三方依赖**：
 
 - **无认证、无审计日志**：stdio 继承宿主信任，安全边界就是启动它的 Step Code 进程；不要在不可信工作区安装/启用。
 - **仅限本机**：不要将 stdio 桥接为网络/tcp 服务，也不要把这些 server 暴露到公网（它们没有监听端口，也按设计不打算有）。
@@ -118,6 +119,7 @@ node scripts/doctor.mjs
 | step-db-insight v1.3.4 | macOS libpq 指引 / macOS libpq Guidance | [发布说明](./docs/releases/step-db-insight-v1.3.4.md) |
 | step-matlab-plot v1.0.10 | macOS 适配 / macOS Support | [发布说明](./docs/releases/step-matlab-plot-v1.0.10.md) |
 | step-sec-scan v1.3.4 | 跨平台临时目录 / Cross-platform Temporary Paths | [发布说明](./docs/releases/step-sec-scan-v1.3.4.md) |
+| step-plugin-market v1.0.0 | DSH Market 等价能力移植 / DSH Market Feature Port | [发布说明](./docs/releases/step-plugin-market-v1.0.0.md) |
 | 社区贡献与维护 | 自 PR #1 合并起 / From PR #1 Merge Onward（滚动更新） | [发布说明](./docs/releases/community-merge.md) |
 | 第二批插件 v1.0.0 | 10 个新插件批量发布 / Second Batch: 10 New Plugins | [发布说明](./docs/releases/batch2-v1.0.0.md) |
 

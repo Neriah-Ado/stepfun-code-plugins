@@ -154,21 +154,22 @@ export function parseDatabaseUrl(databaseUrl) {
   return { error: 'invalid-credential-url', guidance: '无法解析 DATABASE_URL；请使用 postgres://user:pass@host:port/db 或 libpq conninfo（host=... dbname=...）。' };
 }
 
-export function runPsql(sql, { databaseUrl } = {}) {
+export function runPsql(sql, { databaseUrl, timeoutMs = 30000 } = {}) {
+  if (typeof sql !== 'string' || sql.length > 1024 * 1024) return { invalidArgument: true, reason: 'SQL 超过 1 MB 上限，请改用 SQL 文件' };
   const url = databaseUrl ?? process.env.DATABASE_URL;
   if (!url) return { missingCredential: true };
   const parsed = parseDatabaseUrl(url);
   if (parsed.error) return { invalidCredential: true, guidance: parsed.guidance };
-  // C-02：连接串只经 PG* 环境变量传子进程（argv 仅含 SQL），避免密码出现在进程列表/审计日志
   const env = { ...process.env, ...parsed.env };
-  if (process.env.PSQL_FAKE) {
-    const r = spawnSync(process.execPath, [process.env.PSQL_FAKE, sql], { encoding: 'utf8', env });
-    return { code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', missing: Boolean(r.error) };
-  }
-  const bin = process.env.PSQL_BIN || 'psql';
-  const r = spawnSync(bin, ['-c', sql], { encoding: 'utf8', shell: false, env });
-  if (r.error || r.status === null) return { code: null, stdout: '', stderr: String(r.error?.message ?? 'spawn failed'), missing: true };
-  return { code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', missing: false };
+  const options = { encoding: 'utf8', shell: false, env, timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024 };
+  const result = process.env.PSQL_FAKE
+    ? spawnSync(process.execPath, [process.env.PSQL_FAKE, sql], options)
+    : spawnSync(process.env.PSQL_BIN || 'psql', ['-c', sql], options);
+  if (result.error?.code === 'ENOENT') return { code: null, stdout: '', stderr: result.error.message, missing: true };
+  if (result.error?.code === 'ETIMEDOUT') return { code: null, stdout: '', stderr: 'query-timeout', timedOut: true, missing: false };
+  if (result.error?.code === 'ENOBUFS') return { code: null, stdout: '', stderr: 'query-output-truncated', outputTruncated: true, missing: false };
+  if (result.error || result.status === null) return { code: null, stdout: '', stderr: String(result.error?.message ?? 'spawn failed'), missing: false };
+  return { code: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '', missing: false };
 }
 
 // 只读守卫：先白名单，后执行；拒绝时返回 reason（G3）
@@ -179,8 +180,11 @@ export function readOnlyQuery(sql, opts) {
   if (r.missingCredential) return { error: 'missing-credential', guidance: CREDENTIAL_GUIDANCE };
   if (r.invalidCredential) return { error: 'invalid-credential', guidance: r.guidance };
   if (r.missing) return { error: 'psql-missing', guidance: '未检测到 psql CLI。请安装 PostgreSQL 客户端工具后重试。' };
-  if (r.code !== 0) return { error: 'query-failed', stderr: r.stderr.slice(0, 500) };
-  return { output: r.stdout.slice(0, 16 * 1024) };
+  if (r.invalidArgument) return { error: 'invalid-argument', reason: r.reason };
+  if (r.timedOut) return { error: 'query-timeout', reason: '查询超过 30 秒上限' };
+  if (r.outputTruncated) return { error: 'query-output-truncated', reason: '查询输出超过 32 MB 上限' };
+  if (r.code !== 0) return { error: 'query-failed', stderr: String(r.stderr ?? '').slice(0, 500) };
+  return { output: String(r.stdout ?? '').slice(0, 16 * 1024) };
 }
 
 // ---------- v1.1.0 迁移生成与慢查询建议 ----------
@@ -273,8 +277,11 @@ export function buildWriteConfirmation(sql, cls, { confirm = false } = {}) {
   if (r.missingCredential) return { error: 'missing-credential', guidance: CREDENTIAL_GUIDANCE };
   if (r.invalidCredential) return { error: 'invalid-credential', guidance: r.guidance };
   if (r.missing) return { error: 'psql-missing', guidance: '未检测到 psql CLI。请安装 PostgreSQL 客户端工具后重试。' };
-  if (r.code !== 0) return { error: 'write-failed', stderr: r.stderr.slice(0, 300) };
-  return { executed: true, output: r.stdout.slice(0, 2000) };
+  if (r.invalidArgument) return { error: 'invalid-argument', reason: r.reason };
+  if (r.timedOut) return { error: 'write-timeout', reason: '写入超过 30 秒上限，请核对数据库状态后重试' };
+  if (r.outputTruncated) return { error: 'write-output-truncated', reason: '写入输出超过 32 MB 上限' };
+  if (r.code !== 0) return { error: 'write-failed', stderr: String(r.stderr ?? '').slice(0, 300) };
+  return { executed: true, output: String(r.stdout ?? '').slice(0, 2000) };
 }
 
 // ---------- v1.3.0 多库方言与 schema 时间线 ----------

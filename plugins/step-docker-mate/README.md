@@ -36,7 +36,7 @@ node tests/validate.mjs   # 含 fake-docker 端到端：起—查日志—定位
 - docker CLI 缺失或 daemon 不可用时输出安装/启动指引，不裸报错。
 - 远程主机经 `DOCKER_MATE_CONTEXT` 环境变量（docker context）指定，凭据仅通过环境注入。
 - MCP server 走 stdio JSON-RPC，**无认证、无审计日志**：安全边界即启动它的宿主进程（stdio 继承宿主信任）。
-- **仅限本机**：不要将 stdio 桥接为网络/tcp 服务，也不要把本插件 server 暴露到公网；远程操作请用 docker context。
+- **stdio 仅限本机进程**：不要将 server 桥接为网络/tcp 服务或暴露到公网；Docker 目标主机仍可由 docker context 指定为远程主机。
 - **工具调用 ≠ 用户授权**：`compose_down` 等危险操作的人类门禁仍需宿主确认（`confirm` 只是显式语义）。
 
 ## 许可证

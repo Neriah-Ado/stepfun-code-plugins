@@ -4,14 +4,7 @@
  */
 import { readFileSync, existsSync, statSync } from 'node:fs';
 
-export function parseSessionLine(line) {
-  if (!line || !line.trim()) return { ok: false, warning: 'empty' };
-  let obj;
-  try {
-    obj = JSON.parse(line);
-  } catch {
-    return { ok: false, warning: 'bad-json' };
-  }
+export function parseSessionObject(obj) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, warning: 'not-object' };
   const num = (...paths) => {
     for (const p of paths) {
@@ -53,6 +46,15 @@ export function parseSessionLine(line) {
   return { ok: true, record: { input, output, cacheRead, cacheWrite, total: input + output + cacheRead + cacheWrite, model, timestamp, project }, warnings };
 }
 
+export function parseSessionLine(line) {
+  if (!line || !line.trim()) return { ok: false, warning: 'empty' };
+  try {
+    return parseSessionObject(JSON.parse(line));
+  } catch {
+    return { ok: false, warning: 'bad-json' };
+  }
+}
+
 export function parseSessionText(text) {
   const records = [];
   const warnings = [];
@@ -75,22 +77,27 @@ export function dayOf(timestamp) {
 }
 
 export function aggregate(records) {
-  const byDay = {};
-  const byProject = {};
-  const byModel = {};
+  const byDay = new Map();
+  const byProject = new Map();
+  const byModel = new Map();
   const blank = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 });
-  for (const r of records) {
-    for (const [bucket, key] of [[byDay, dayOf(r.timestamp)], [byProject, r.project], [byModel, r.model]]) {
-      const b = (bucket[key] ??= blank());
-      for (const m of ['input', 'output', 'cacheRead', 'cacheWrite', 'total']) b[m] += r[m];
-    }
+  const add = (bucket, key, record) => {
+    const value = bucket.get(key) ?? blank();
+    for (const field of ['input', 'output', 'cacheRead', 'cacheWrite', 'total']) value[field] += record[field];
+    bucket.set(key, value);
+  };
+  for (const record of records) {
+    add(byDay, dayOf(record.timestamp), record);
+    add(byProject, record.project, record);
+    add(byModel, record.model, record);
   }
-  const byDaySorted = Object.fromEntries(Object.entries(byDay).sort(([a], [b]) => (a === 'unknown' ? 1 : b === 'unknown' ? -1 : a < b ? -1 : 1)));
-  const byProjectSorted = Object.fromEntries(Object.entries(byProject).sort(([, x], [, y]) => y.total - x.total));
-  const byModelSorted = Object.fromEntries(Object.entries(byModel).sort(([, x], [, y]) => y.total - x.total));
-  for (const [k, v] of Object.entries(byDaySorted)) v.day = k;
-  for (const [k, v] of Object.entries(byProjectSorted)) v.project = k;
-  for (const [k, v] of Object.entries(byModelSorted)) v.model = k;
+  const sortByTotal = (a, b) => b[1].total - a[1].total;
+  const byDaySorted = Object.fromEntries([...byDay.entries()].sort(([a], [b]) => (a === 'unknown' ? 1 : b === 'unknown' ? -1 : a < b ? -1 : 1)));
+  const byProjectSorted = Object.fromEntries([...byProject.entries()].sort(sortByTotal));
+  const byModelSorted = Object.fromEntries([...byModel.entries()].sort(sortByTotal));
+  for (const [key, value] of Object.entries(byDaySorted)) value.day = key;
+  for (const [key, value] of Object.entries(byProjectSorted)) value.project = key;
+  for (const [key, value] of Object.entries(byModelSorted)) value.model = key;
   return { byDay: byDaySorted, byProject: byProjectSorted, byModel: byModelSorted };
 }
 
@@ -140,13 +147,7 @@ export function costOf(record, prices) {
 // ---------- schema migration（TM-130-3）：版本号 → 解析器映射，新格式只需加映射 ----------
 export const SCHEMA_VERSION = 1;
 
-export function parseV2SessionLine(line) {
-  let obj;
-  try {
-    obj = JSON.parse(line);
-  } catch {
-    return { ok: false, warning: 'bad-json' };
-  }
+export function parseV2SessionObject(obj) {
   const t = obj?.tokens ?? {};
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
   return {
@@ -165,9 +166,18 @@ export function parseV2SessionLine(line) {
   };
 }
 
+export function parseV2SessionLine(line) {
+  if (!line || !line.trim()) return { ok: false, warning: 'empty' };
+  try {
+    return parseV2SessionObject(JSON.parse(line));
+  } catch {
+    return { ok: false, warning: 'bad-json' };
+  }
+}
+
 const SCHEMA_PARSERS = {
-  1: (line) => parseSessionLine(line),
-  2: (line) => parseV2SessionLine(line),
+  1: (obj) => parseSessionObject(obj),
+  2: (obj) => parseV2SessionObject(obj),
 };
 
 export function parseSessionVersioned(line) {
@@ -181,10 +191,10 @@ export function parseSessionVersioned(line) {
   const version = obj?.schemaVersion ?? obj?.v ?? 1;
   const parser = SCHEMA_PARSERS[version];
   if (!parser) {
-    const r = SCHEMA_PARSERS[SCHEMA_VERSION](line);
-    return { ...r, warnings: [...(r.warnings ?? []), `unknown-schema:${version}`] };
+    const result = SCHEMA_PARSERS[SCHEMA_VERSION](obj);
+    return { ...result, warnings: [...(result.warnings ?? []), `unknown-schema:${version}`] };
   }
-  return parser(line);
+  return parser(obj);
 }
 
 // ---------- 预算阈值（TM-130-1） ----------

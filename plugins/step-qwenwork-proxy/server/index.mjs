@@ -80,9 +80,14 @@ rl.on('line', async (line) => {
     send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
     return;
   }
+  if (!request || typeof request !== 'object' || Array.isArray(request) || (request.jsonrpc !== undefined && request.jsonrpc !== '2.0') || typeof request.method !== 'string') {
+    send({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } });
+    return;
+  }
   const { id, method, params } = request;
+  const reply = (message) => { if (Object.hasOwn(request, 'id')) send(message); };
   if (method === 'initialize') {
-    send({
+    reply({
       jsonrpc: '2.0',
       id,
       result: {
@@ -95,22 +100,22 @@ rl.on('line', async (line) => {
   }
   if (method?.startsWith('notifications/')) return;
   if (method === 'ping') {
-    send({ jsonrpc: '2.0', id, result: {} });
+    reply({ jsonrpc: '2.0', id, result: {} });
     return;
   }
   if (method === 'tools/list') {
-    send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
+    reply({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
     return;
   }
   if (method === 'tools/call') {
     try {
       const result = handleCall(params?.name, params?.arguments);
       if (result === null) {
-        send({ jsonrpc: '2.0', id, error: { code: -32602, message: `Unknown tool: ${params?.name}` } });
+        reply({ jsonrpc: '2.0', id, error: { code: -32602, message: `Unknown tool: ${params?.name}` } });
         return;
       }
       const resolved = await result;
-      send({
+      reply({
         jsonrpc: '2.0',
         id,
         result: {
@@ -121,7 +126,7 @@ rl.on('line', async (line) => {
     } catch (error) {
       const code = error instanceof ProxyError ? error.code : 'plugin_error';
       const message = error instanceof Error ? error.message : 'plugin operation failed';
-      send({
+      reply({
         jsonrpc: '2.0',
         id,
         result: {
@@ -133,5 +138,5 @@ rl.on('line', async (line) => {
     }
     return;
   }
-  send({ jsonrpc: '2.0', id: id ?? null, error: { code: -32601, message: `Method not found: ${method}` } });
+  reply({ jsonrpc: '2.0', id: id ?? null, error: { code: -32601, message: `Method not found: ${method}` } });
 });

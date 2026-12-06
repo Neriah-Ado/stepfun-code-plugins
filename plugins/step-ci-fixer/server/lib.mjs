@@ -37,16 +37,21 @@ export const GH_AUTH_GUIDANCE = [
 ].join('\n');
 
 export function runGh(args, { timeoutMs = 120000 } = {}) {
+  const options = { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, shell: false };
   if (process.env.GH_FIXER_FAKE) {
-    const r = spawnSync(process.execPath, [process.env.GH_FIXER_FAKE, ...args], { encoding: 'utf8', timeout: timeoutMs });
-    return { code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', missing: Boolean(r.error) };
+    const r = spawnSync(process.execPath, [process.env.GH_FIXER_FAKE, ...args], options);
+    return normalizeSpawnResult(r);
   }
   const bin = process.env.GH_FIXER_BIN || 'gh';
-  const r = spawnSync(bin, args, { encoding: 'utf8', timeout: timeoutMs, shell: false });
-  if (r.error || r.status === null) {
-    return { code: null, stdout: '', stderr: String(r.error?.message ?? 'spawn failed'), missing: true, notLoggedIn: false };
-  }
-  return { code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', missing: false, notLoggedIn: false };
+  return normalizeSpawnResult(spawnSync(bin, args, options));
+}
+
+function normalizeSpawnResult(result) {
+  if (result.error?.code === 'ENOENT') return { code: null, stdout: '', stderr: result.error.message, missing: true, notLoggedIn: false };
+  if (result.error?.code === 'ETIMEDOUT') return { code: null, stdout: '', stderr: 'command-timeout', timedOut: true, missing: false, notLoggedIn: false };
+  if (result.error?.code === 'ENOBUFS') return { code: null, stdout: '', stderr: 'output-truncated', outputTruncated: true, missing: false, notLoggedIn: false };
+  if (result.error || result.status === null) return { code: null, stdout: '', stderr: String(result.error?.message ?? 'spawn failed'), missing: false, notLoggedIn: false };
+  return { code: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '', missing: false, notLoggedIn: false };
 }
 
 // gh 可用性与认证检查（G4/C4）

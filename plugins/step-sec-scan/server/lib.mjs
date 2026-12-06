@@ -100,15 +100,20 @@ export function parseNpmAudit(jsonText) {
   return { findings };
 }
 
-export function runScanner(bin, args) {
+export function runScanner(bin, args, { timeoutMs = 120000 } = {}) {
+  const options = { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, shell: false };
+  let result;
   if (process.env.SEC_FAKE) {
     const scriptMap = { gitleaks: 'fake-gitleaks.mjs', 'pip-audit': 'fake-pip-audit.mjs', 'cargo-audit': 'fake-cargo-audit.mjs' };
-    const r = spawnSync(process.execPath, [`${process.env.SEC_FAKE}/${scriptMap[bin] ?? 'fake-generic.mjs'}`, ...args], { encoding: 'utf8' });
-    return { code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', missing: Boolean(r.error) };
+    result = spawnSync(process.execPath, [`${process.env.SEC_FAKE}/${scriptMap[bin] ?? 'fake-generic.mjs'}`, ...args], options);
+  } else {
+    result = spawnSync(bin, args, options);
   }
-  const r = spawnSync(bin, args, { encoding: 'utf8', shell: false });
-  if (r.error || r.status === null) return { code: null, stdout: '', stderr: String(r.error?.message ?? 'spawn failed'), missing: true };
-  return { code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', missing: false };
+  if (result.error?.code === 'ENOENT') return { code: null, stdout: '', stderr: result.error.message, missing: true };
+  if (result.error?.code === 'ETIMEDOUT') return { code: null, stdout: '', stderr: 'scanner-timeout', timedOut: true, missing: false };
+  if (result.error?.code === 'ENOBUFS') return { code: null, stdout: '', stderr: 'scanner-output-truncated', outputTruncated: true, missing: false };
+  if (result.error || result.status === null) return { code: null, stdout: '', stderr: String(result.error?.message ?? 'spawn failed'), missing: false };
+  return { code: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '', missing: false };
 }
 
 // ---------- 报告渲染（C5：全文落盘，终端只给摘要） ----------
@@ -122,7 +127,7 @@ export function renderSecurityReport({ date, findings, note }) {
   lines.push('## 明细', '');
   for (const f of sorted) {
     lines.push(`- [${f.severity.toUpperCase()}] ${f.kind === 'vulnerability' ? `${f.package}（${f.title}）` : `${f.id} @ ${f.file}:${f.line}`}`);
-    lines.push(`  - 证据: ${f.evidence ?? ''}`);
+    lines.push(`  - 证据: ${redactSecretEvidence(f.evidence ?? '')}`);
     lines.push(`  - 建议: ${f.fixAvailable ? 'npm audit fix 可自动修复' : f.kind === 'vulnerability' ? '查看 advisory 升级或替换依赖' : '立即轮换该凭据并从历史中清除'}`);
   }
   lines.push('', note ?? '', '');

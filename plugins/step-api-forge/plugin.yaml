@@ -97,3 +97,15 @@ versions:
     acceptance:
       - "清单、资源、安全边界与仓库门禁通过"
     risks: []
+  - version: "1.3.3"
+    type: patch
+    theme: 可靠性与资源效率优化
+    status: done
+    notes: "OpenAPI diff 参数比较改为 Map 索引，并增强 JSON-RPC 请求校验与异常隔离。"
+    tasks:
+      - id: AF-133-1
+        title: "可靠性与资源效率优化"
+        done: true
+    acceptance:
+      - "现有门禁与 optimization 回归测试通过"
+    risks: []

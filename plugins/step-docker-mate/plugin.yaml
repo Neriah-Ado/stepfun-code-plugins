@@ -99,3 +99,15 @@ versions:
     acceptance:
       - "清单、资源、安全边界与仓库门禁通过"
     risks: []
+  - version: "1.3.3"
+    type: patch
+    theme: 可靠性与资源效率优化
+    status: done
+    notes: "MCP 请求校验与通知语义规范化；Docker 子进程增加超时和 64 MB 输出上限，镜像层大小解析逻辑统一复用。"
+    tasks:
+      - id: DM-133-1
+        title: "可靠性与资源效率优化"
+        done: true
+    acceptance:
+      - "现有门禁与 optimization 回归测试通过"
+    risks: []

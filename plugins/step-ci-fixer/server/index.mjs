@@ -58,36 +58,47 @@ rl.on('line', (line) => {
     send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
     return;
   }
+  if (!req || typeof req !== 'object' || Array.isArray(req) || (req.jsonrpc !== undefined && req.jsonrpc !== '2.0') || typeof req.method !== 'string') {
+    send({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } });
+    return;
+  }
   const { id, method, params } = req;
+  const reply = (message) => { if (Object.hasOwn(req, 'id')) send(message); };
   if (method === 'initialize') {
-    send({ jsonrpc: '2.0', id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'step-ci-fixer', version: VERSION } } });
+    reply({ jsonrpc: '2.0', id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'step-ci-fixer', version: VERSION } } });
     return;
   }
   if (method?.startsWith('notifications/')) return;
   if (method === 'ping') {
-    send({ jsonrpc: '2.0', id, result: {} });
+    reply({ jsonrpc: '2.0', id, result: {} });
     return;
   }
   if (method === 'tools/list') {
-    send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
+    reply({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
     return;
   }
   if (method === 'tools/call') {
-    const result = handleCall(params?.name, params?.arguments);
+    let result;
+    try {
+      result = handleCall(params?.name, params?.arguments);
+    } catch (error) {
+      reply({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: `工具执行失败：${error?.message ?? String(error)}` }], isError: true } });
+      return;
+    }
     if (result === null) {
-      send({ jsonrpc: '2.0', id, error: { code: -32602, message: `Unknown tool: ${params?.name}` } });
+      reply({ jsonrpc: '2.0', id, error: { code: -32602, message: `Unknown tool: ${params?.name}` } });
       return;
     }
     if (result?.error === 'gh-missing') {
-      send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: GH_MISSING_GUIDANCE }], isError: true } });
+      reply({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: GH_MISSING_GUIDANCE }], isError: true } });
       return;
     }
     if (result?.kind === 'not-logged-in') {
-      send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: GH_AUTH_GUIDANCE }], isError: true } });
+      reply({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: GH_AUTH_GUIDANCE }], isError: true } });
       return;
     }
-    send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result } });
+    reply({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result } });
     return;
   }
-  send({ jsonrpc: '2.0', id: id ?? null, error: { code: -32601, message: `Method not found: ${method}` } });
+  reply({ jsonrpc: '2.0', id: id ?? null, error: { code: -32601, message: `Method not found: ${method}` } });
 });

@@ -97,3 +97,15 @@ versions:
     acceptance:
       - "清单、资源、安全边界与仓库门禁通过"
     risks: []
+  - version: "1.3.2"
+    type: patch
+    theme: 可靠性与资源效率优化
+    status: done
+    notes: "会话解析去除重复 JSON 解析，聚合改用 Map 防止原型污染；遍历增加文件数、深度和字节预算。"
+    tasks:
+      - id: TM-132-1
+        title: "可靠性与资源效率优化"
+        done: true
+    acceptance:
+      - "现有门禁与 optimization 回归测试通过"
+    risks: []

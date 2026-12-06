@@ -18,16 +18,16 @@
 | [step-commit](./plugins/step-commit) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | Git 提交工作流套件 | `/commit` · `/commit-push-pr` · `/changelog` · `/release-pr` |
 | [step-test-guard](./plugins/step-test-guard) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | 测试守护循环 | `/test` · `/nightly-test` · `/bisect` · `/flaky` |
 | [step-context-archive](./plugins/step-context-archive) | ![v1.0.1](https://img.shields.io/badge/version-1.0.1-blue) | 上下文归档与召回：`/archive` 把已完成任务块原文落盘、`/recall` 按 stamp 取回；对话只留三点摘要索引 | `/archive` · `/recall` |
-| [context-compaction](./plugins/context-compaction) | ![v1.1.1](https://img.shields.io/badge/version-1.1.1-blue) | 上下文自动压缩：长会话生成结构化快照与机械压缩素材，新会话一句话续接 | `/compact` |
+| [context-compaction](./plugins/context-compaction) | ![v1.1.2](https://img.shields.io/badge/version-1.1.2-blue) | 上下文自动压缩：长会话生成结构化快照与机械压缩素材，新会话一句话续接 | `/compact` |
 | [step-matlab-plot](./plugins/step-matlab-plot) | ![v1.0.9](https://img.shields.io/badge/version-1.0.9-blue) | MATLAB 绘图：结构化规格生成 16 类图表，支持批量绘图、持久化会话与视觉读回 | `/matlab-plot` · MCP `matlab_plot` |
-| [step-qwenwork-proxy](./plugins/step-qwenwork-proxy) | ![v1.0.1](https://img.shields.io/badge/version-1.0.1-blue) | 通过 EasyCLIProxyAPI 转发 14 个 QwenWork 客户端别名模型 | `/qwenwork` · MCP `qwenwork_chat` |
-| [step-token-meter](./plugins/step-token-meter) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | 本地 Token 用量统计：聚合与成本粗估、HTML 报告，纯本地零网络 | `/usage` · MCP `get_usage` |
-| [step-docker-mate](./plugins/step-docker-mate) | ![v1.3.2](https://img.shields.io/badge/version-1.3.2-blue) | Docker/Compose 运维：MCP 查询/编排、崩溃归因、镜像瘦身，危险操作默认确认 | MCP `docker_ps` 等 · `/docker-health` |
-| [step-ci-fixer](./plugins/step-ci-fixer) | ![v1.3.2](https://img.shields.io/badge/version-1.3.2-blue) | CI 失败修复：日志抓取、失败分类、重跑闭环，支持挂机与 PR 评论交互 | `/ci-fix` · `/ci-watch` |
+| [step-qwenwork-proxy](./plugins/step-qwenwork-proxy) | ![v1.0.2](https://img.shields.io/badge/version-1.0.2-blue) | 通过 EasyCLIProxyAPI 转发 14 个 QwenWork 客户端别名模型 | `/qwenwork` · MCP `qwenwork_chat` |
+| [step-token-meter](./plugins/step-token-meter) | ![v1.3.2](https://img.shields.io/badge/version-1.3.2-blue) | 本地 Token 用量统计：聚合与成本粗估、HTML 报告，纯本地零网络 | `/usage` · MCP `get_usage` |
+| [step-docker-mate](./plugins/step-docker-mate) | ![v1.3.3](https://img.shields.io/badge/version-1.3.3-blue) | Docker/Compose 运维：MCP 查询/编排、崩溃归因、镜像瘦身，危险操作默认确认 | MCP `docker_ps` 等 · `/docker-health` |
+| [step-ci-fixer](./plugins/step-ci-fixer) | ![v1.3.3](https://img.shields.io/badge/version-1.3.3-blue) | CI 失败修复：日志抓取、失败分类、重跑闭环，支持挂机与 PR 评论交互 | `/ci-fix` · `/ci-watch` |
 | [step-fe-kit](./plugins/step-fe-kit) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | 前端套件：dev server 管理、视觉验证、一键发布 | `/dev` · `/publish` |
-| [step-sec-scan](./plugins/step-sec-scan) | ![v1.3.2](https://img.shields.io/badge/version-1.3.2-blue) | 安全审计：secret 扫描 + 依赖漏洞、基线与 SBOM、CI 卡点 | `/audit` · MCP `scan_secrets` |
-| [step-api-forge](./plugins/step-api-forge) | ![v1.3.2](https://img.shields.io/badge/version-1.3.2-blue) | OpenAPI 全链路：校验、TS/Python 客户端、mock、文档页、breaking diff | `/api-forge` · MCP `validate_spec` |
-| [step-db-insight](./plugins/step-db-insight) | ![v1.3.2](https://img.shields.io/badge/version-1.3.2-blue) | 数据库只读助手：schema 浏览、EXPLAIN 解读、受控写入 | `/db-insight` · MCP `read_query` |
+| [step-sec-scan](./plugins/step-sec-scan) | ![v1.3.3](https://img.shields.io/badge/version-1.3.3-blue) | 安全审计：secret 扫描 + 依赖漏洞、基线与 SBOM、CI 卡点 | `/audit` · MCP `scan_secrets` |
+| [step-api-forge](./plugins/step-api-forge) | ![v1.3.3](https://img.shields.io/badge/version-1.3.3-blue) | OpenAPI 全链路：校验、TS/Python 客户端、mock、文档页、breaking diff | `/api-forge` · MCP `validate_spec` |
+| [step-db-insight](./plugins/step-db-insight) | ![v1.3.3](https://img.shields.io/badge/version-1.3.3-blue) | 数据库只读助手：schema 浏览、EXPLAIN 解读、受控写入 | `/db-insight` · MCP `read_query` |
 | [step-doc-gen](./plugins/step-doc-gen) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | 文档生成：README、API 参考、中文排版、站点骨架、一致性守护 | `/readme` · `/api-docs` · `/i18n-docs` · `/site-scaffold` · `/doc-guard` |
 | [step-cron-recipes](./plugins/step-cron-recipes) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | 定时任务模板库：6 模板 + 向导 + 变量系统 + 社区规范 | `/cron-recipe init` |
 | [step-marketplace-cc](./plugins/step-marketplace-cc) | ![v1.3.0](https://img.shields.io/badge/version-1.3.0-blue) | Claude Code 插件市场桥：兼容性检查/修补/收录目录 | 兼容性检查 · `catalog.json` |
@@ -83,9 +83,11 @@
 
 ```bash
 node tests/validate.mjs
+node --test tests/optimization.test.mjs
+python -m unittest discover -s tests -p "test_*.py"
 ```
 
-该门禁同时由 GitHub Actions 在 push / PR 时于 ubuntu 与 windows 双平台运行（[`.github/workflows/validate.yml`](./.github/workflows/validate.yml)）。
+其中 `optimization.test.mjs` 覆盖 MCP 协议存活、token-meter 原型安全、数据库超长 SQL、代理流式超时与超大响应取消等回归场景；Python 测试覆盖上下文压缩的流式解析与输出边界。三个门禁同时由 GitHub Actions 在 push / PR 时于 ubuntu 与 windows 双平台运行（[`.github/workflows/validate.yml`](./.github/workflows/validate.yml)）。
 
 ## 安全边界（MCP）
 

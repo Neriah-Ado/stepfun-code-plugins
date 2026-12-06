@@ -32,16 +32,15 @@ export const INSTALL_GUIDANCE = [
 
 export function runDocker(args, { timeoutMs = 120000, context } = {}) {
   const fullArgs = context ? ['--context', context, ...args] : args;
-  if (process.env.DOCKER_MATE_FAKE) {
-    const r = spawnSync(process.execPath, [process.env.DOCKER_MATE_FAKE, ...fullArgs], { encoding: 'utf8', timeout: timeoutMs });
-    return { code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', missing: r.error ? true : r.status === null };
-  }
-  const bin = process.env.DOCKER_MATE_BIN || 'docker';
-  const r = spawnSync(bin, fullArgs, { encoding: 'utf8', timeout: timeoutMs, shell: false });
-  if (r.error || r.status === null || (r.status !== 0 && /ENOENT|not found/i.test(r.stderr ?? ''))) {
-    return { code: null, stdout: '', stderr: r.stderr ?? String(r.error?.message ?? 'spawn failed'), missing: true };
-  }
-  return { code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', missing: false };
+  const options = { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, shell: false };
+  const result = process.env.DOCKER_MATE_FAKE
+    ? spawnSync(process.execPath, [process.env.DOCKER_MATE_FAKE, ...fullArgs], options)
+    : spawnSync(process.env.DOCKER_MATE_BIN || 'docker', fullArgs, options);
+  if (result.error?.code === 'ENOENT') return { code: null, stdout: '', stderr: result.error.message, missing: true };
+  if (result.error?.code === 'ETIMEDOUT') return { code: null, stdout: '', stderr: 'command-timeout', timedOut: true, missing: false };
+  if (result.error?.code === 'ENOBUFS') return { code: null, stdout: '', stderr: 'output-truncated', outputTruncated: true, missing: false };
+  if (result.error || result.status === null) return { code: null, stdout: '', stderr: String(result.error?.message ?? 'spawn failed'), missing: false };
+  return { code: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '', missing: false };
 }
 
 export function dockerVersion(ctx) {
@@ -214,13 +213,13 @@ export function dockerEvents({ since, until, ctx } = {}) {
 }
 
 // ---------- v1.2.0 瘦身建议：按最大层指令归类，给出可执行方案与预估减重 ----------
+export function parseSize(value) {
+  const match = /^([\d.]+)(B|kB|MB|GB)$/.exec(String(value));
+  if (!match) return 0;
+  return parseFloat(match[1]) * { B: 1, kB: 1e3, MB: 1e6, GB: 1e9 }[match[2]];
+}
+
 export function slimmingPlan(layers) {
-  const parseSize = (s) => {
-    const m = /^([\d.]+)(B|kB|MB|GB)$/.exec(String(s));
-    if (!m) return 0;
-    const unit = { B: 1, kB: 1e3, MB: 1e6, GB: 1e9 }[m[2]];
-    return parseFloat(m[1]) * unit;
-  };
   const suggestions = [];
   for (const l of layers ?? []) {
     const bytes = parseSize(l.size);
@@ -254,12 +253,6 @@ export function imageLayers(image, ctx) {
       return null;
     }
   }).filter(Boolean);
-  const parseSize = (s) => {
-    const m = /^([\d.]+)(B|kB|MB|GB)$/.exec(String(s));
-    if (!m) return 0;
-    const unit = { B: 1, kB: 1e3, MB: 1e6, GB: 1e9 }[m[2]];
-    return parseFloat(m[1]) * unit;
-  };
   const sorted = [...layers].sort((a, b) => parseSize(b.size) - parseSize(a.size));
   return { layers, biggest: sorted.slice(0, 5) };
 }

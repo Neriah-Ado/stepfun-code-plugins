@@ -98,3 +98,15 @@ versions:
     acceptance:
       - "清单、资源、安全边界与仓库门禁通过"
     risks: []
+  - version: "1.3.3"
+    type: patch
+    theme: 可靠性与资源效率优化
+    status: done
+    notes: "扫描器增加超时与 32 MB 输出上限；安全报告在最终输出边界再次脱敏；MCP 请求校验规范化。"
+    tasks:
+      - id: SS-133-1
+        title: "可靠性与资源效率优化"
+        done: true
+    acceptance:
+      - "现有门禁与 optimization 回归测试通过"
+    risks: []

@@ -17,3 +17,15 @@ versions:
     acceptance:
       - "清单、资源、安全边界与仓库门禁通过"
     risks: []
+  - version: "1.1.2"
+    type: patch
+    theme: 可靠性与资源效率优化
+    status: done
+    notes: "压缩脚本增加输入、消息数和输出上限，工具输出仅规范化有界前缀以降低内存峰值。"
+    tasks:
+      - id: CC-112-1
+        title: "可靠性与资源效率优化"
+        done: true
+    acceptance:
+      - "现有门禁与 optimization 回归测试通过"
+    risks: []

@@ -20,7 +20,7 @@ const TOOLS = [
   { name: 'docker_logs', description: '容器日志（默认尾部 200 行，C5 截断）', inputSchema: { type: 'object', properties: { container: { type: 'string' }, tail: { type: 'number' } }, required: ['container'] } },
   { name: 'compose_up', description: 'compose 起服务（-d 后台）；默认 dry-run，confirm=true 才执行', inputSchema: { type: 'object', properties: { file: { type: 'string' }, confirm: { type: 'boolean' } }, required: ['file'] } },
   { name: 'compose_down', description: '停止并移除 compose 栈。默认 dry-run 只列受影响资源；confirm=true 才执行（G3）', inputSchema: { type: 'object', properties: { file: { type: 'string' }, confirm: { type: 'boolean' }, removeVolumes: { type: 'boolean' } }, required: ['file'] } },
-  { name: 'compose_ls', description: '列出本机全部 compose 项目', inputSchema: { type: 'object', properties: {} } },
+  { name: 'compose_ls', description: '列出当前 Docker context 下的全部 compose 项目', inputSchema: { type: 'object', properties: {} } },
   { name: 'image_layers', description: '镜像层体积分析（瘦身建议见 skill）', inputSchema: { type: 'object', properties: { image: { type: 'string' } }, required: ['image'] } },
   { name: 'slimming_plan', description: '生成可执行的镜像瘦身方案与预估减重比例', inputSchema: { type: 'object', properties: { image: { type: 'string' } }, required: ['image'] } },
   { name: 'diagnose', description: '崩溃归因：综合 inspect+logs 匹配崩溃模式库（OOM/端口/依赖/卷权限/应用错误）', inputSchema: { type: 'object', properties: { container: { type: 'string' } }, required: ['container'] } },
@@ -40,7 +40,7 @@ function handleCall(name, args) {
     case 'compose_up':
       return args?.file ? composeUp(args.file, { confirm: args.confirm === true, ctx }) : { error: 'missing-arg: file' };
     case 'compose_down':
-      return args?.file ? composeDown(args.file, { confirm: Boolean(args.confirm), removeVolumes: Boolean(args.removeVolumes), ctx }) : { error: 'missing-arg: file' };
+      return args?.file ? composeDown(args.file, { confirm: args.confirm === true, removeVolumes: args.removeVolumes === true, ctx }) : { error: 'missing-arg: file' };
     case 'compose_ls':
       return composeLs(ctx);
     case 'image_layers':
@@ -72,32 +72,43 @@ rl.on('line', (line) => {
     send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
     return;
   }
+  if (!req || typeof req !== 'object' || Array.isArray(req) || (req.jsonrpc !== undefined && req.jsonrpc !== '2.0') || typeof req.method !== 'string') {
+    send({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } });
+    return;
+  }
   const { id, method, params } = req;
+  const reply = (message) => { if (Object.hasOwn(req, 'id')) send(message); };
   if (method === 'initialize') {
-    send({ jsonrpc: '2.0', id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'step-docker-mate', version: VERSION } } });
+    reply({ jsonrpc: '2.0', id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'step-docker-mate', version: VERSION } } });
     return;
   }
   if (method?.startsWith('notifications/')) return;
   if (method === 'ping') {
-    send({ jsonrpc: '2.0', id, result: {} });
+    reply({ jsonrpc: '2.0', id, result: {} });
     return;
   }
   if (method === 'tools/list') {
-    send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
+    reply({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
     return;
   }
   if (method === 'tools/call') {
-    const result = handleCall(params?.name, params?.arguments);
+    let result;
+    try {
+      result = handleCall(params?.name, params?.arguments);
+    } catch (error) {
+      reply({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: `工具执行失败：${error?.message ?? String(error)}` }], isError: true } });
+      return;
+    }
     if (result === null) {
-      send({ jsonrpc: '2.0', id, error: { code: -32602, message: `Unknown tool: ${params?.name}` } });
+      reply({ jsonrpc: '2.0', id, error: { code: -32602, message: `Unknown tool: ${params?.name}` } });
       return;
     }
     if (result?.error === 'docker-not-found') {
-      send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: INSTALL_GUIDANCE }], isError: true } });
+      reply({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: INSTALL_GUIDANCE }], isError: true } });
       return;
     }
-    send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result } });
+    reply({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result } });
     return;
   }
-  send({ jsonrpc: '2.0', id: id ?? null, error: { code: -32601, message: `Method not found: ${method}` } });
+  reply({ jsonrpc: '2.0', id: id ?? null, error: { code: -32601, message: `Method not found: ${method}` } });
 });

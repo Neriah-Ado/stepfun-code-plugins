@@ -104,3 +104,15 @@ versions:
     acceptance:
       - "清单、资源、安全边界与仓库门禁通过"
     risks: []
+  - version: "1.3.3"
+    type: patch
+    theme: 可靠性与资源效率优化
+    status: done
+    notes: "数据库子进程增加 30 秒超时、32 MB 输出上限和 SQL 长度限制；confirm 仅接受严格布尔值。"
+    tasks:
+      - id: DI-133-1
+        title: "可靠性与资源效率优化"
+        done: true
+    acceptance:
+      - "现有门禁与 optimization 回归测试通过"
+    risks: []

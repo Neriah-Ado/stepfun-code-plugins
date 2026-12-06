@@ -6,7 +6,7 @@
  * 单价覆盖：环境变量 STEP_TOKEN_METER_PRICES 或插件目录 config/prices.json（mtime 热加载）。
  */
 import { createInterface } from 'node:readline';
-import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -24,30 +24,47 @@ function collectRecords() {
   const root = sessionDir();
   const records = [];
   const warnings = [];
-  const walk = (dir) => {
+  const stack = [root];
+  const limits = { files: 10000, bytes: 512 * 1024 * 1024, fileBytes: 64 * 1024 * 1024, depth: 64 };
+  let files = 0;
+  let bytes = 0;
+  let truncated = false;
+  const warn = (message) => {
+    if (warnings.length < 20) warnings.push(message);
+    else truncated = true;
+  };
+  while (stack.length) {
+    const dir = stack.pop();
     let entries;
     try {
       entries = readdirSync(dir, { withFileTypes: true });
     } catch {
-      warnings.push(`unreadable-dir: ${dir}`);
-      return;
+      warn(`unreadable-dir: ${dir}`);
+      continue;
     }
-    for (const e of entries) {
-      const p = join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith('.jsonl')) {
+    for (const entry of entries) {
+      if (files >= limits.files || bytes >= limits.bytes) { truncated = true; break; }
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (dir.split(/[\\/]/).length < limits.depth) stack.push(path);
+        else truncated = true;
+      } else if (entry.name.endsWith('.jsonl')) {
         try {
-          const { records: rs, warnings: ws } = parseSessionText(readFileSync(p, 'utf8'));
-          records.push(...rs);
-          warnings.push(...ws);
+          const size = statSync(path).size;
+          if (size > limits.fileBytes || bytes + size > limits.bytes) { truncated = true; continue; }
+          const parsed = parseSessionText(readFileSync(path, 'utf8'));
+          for (const record of parsed.records) records.push(record);
+          for (const warning of parsed.warnings) warn(warning);
+          files += 1;
+          bytes += size;
         } catch {
-          warnings.push(`unreadable-file: ${p}`);
+          warn(`unreadable-file: ${path}`);
         }
       }
     }
-  };
-  if (existsSync(root)) walk(root);
-  else warnings.push(`no-session-dir: ${root}`);
+  }
+  if (!existsSync(root)) warn(`no-session-dir: ${root}`);
+  if (truncated) warn('scan-truncated: 已达到文件数、深度或字节预算');
   return { records, warnings };
 }
 
@@ -71,13 +88,15 @@ function currentPrices() {
 }
 
 function sumRecords(records, keyFn) {
-  const buckets = {};
-  for (const r of records) {
-    const k = keyFn(r);
-    const b = (buckets[k] ??= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0, cost: 0, count: 0, records: [] });
-    for (const m of ['input', 'output', 'cacheRead', 'cacheWrite', 'total']) b[m] += r[m];
-    b.records.push(r);
-    b.count += 1;
+  const buckets = new Map();
+  const prices = currentPrices();
+  for (const record of records) {
+    const key = keyFn(record);
+    const bucket = buckets.get(key) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0, cost: 0, count: 0 };
+    for (const field of ['input', 'output', 'cacheRead', 'cacheWrite', 'total']) bucket[field] += record[field];
+    bucket.cost += costOf(record, prices).cost;
+    bucket.count += 1;
+    buckets.set(key, bucket);
   }
   return buckets;
 }
@@ -86,9 +105,9 @@ function toolGetUsage(range) {
   const { records, warnings } = collectRecords();
   const scoped = records.filter((r) => inRange(r.timestamp, range));
   const buckets = sumRecords(scoped, (r) => dayOf(r.timestamp));
-  const entries = Object.entries(buckets)
+  const entries = [...buckets.entries()]
     .sort(([a], [b]) => (a === 'unknown' ? 1 : b === 'unknown' ? -1 : a < b ? -1 : 1))
-    .map(([day, b]) => ({ day, input: b.input, output: b.output, cacheRead: b.cacheRead, cacheWrite: b.cacheWrite, total: b.total, cost: Math.round(sumCost(b.records) * 1e4) / 1e4 }));
+    .map(([day, bucket]) => ({ day, input: bucket.input, output: bucket.output, cacheRead: bucket.cacheRead, cacheWrite: bucket.cacheWrite, total: bucket.total, cost: Math.round(bucket.cost * 1e4) / 1e4 }));
   return { range: range ?? 'all', days: entries, grandTotal: scoped.reduce((s, r) => s + r.total, 0), warnings: warnings.slice(0, 20), note: '成本为按公开单价的粗估，未含套餐折扣' };
 }
 
@@ -96,15 +115,10 @@ function toolGetUsageByModel(range) {
   const { records, warnings } = collectRecords();
   const scoped = records.filter((r) => inRange(r.timestamp, range));
   const buckets = sumRecords(scoped, (r) => r.model);
-  const entries = Object.entries(buckets)
-    .sort(([, x], [, y]) => y.total - x.total)
-    .map(([model, b]) => ({ model, input: b.input, output: b.output, cacheRead: b.cacheRead, cacheWrite: b.cacheWrite, total: b.total, cost: Math.round(sumCost(b.records) * 1e4) / 1e4 }));
+  const entries = [...buckets.entries()]
+    .sort(([, left], [, right]) => right.total - left.total)
+    .map(([model, bucket]) => ({ model, input: bucket.input, output: bucket.output, cacheRead: bucket.cacheRead, cacheWrite: bucket.cacheWrite, total: bucket.total, cost: Math.round(bucket.cost * 1e4) / 1e4 }));
   return { range: range ?? 'all', models: entries, warnings: warnings.slice(0, 20) };
-}
-
-function sumCost(records) {
-  const prices = currentPrices();
-  return records.reduce((s, r) => s + costOf(r, prices).cost, 0);
 }
 
 const TOOLS = [
@@ -149,28 +163,39 @@ rl.on('line', (line) => {
     send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
     return;
   }
+  if (!req || typeof req !== 'object' || Array.isArray(req) || (req.jsonrpc !== undefined && req.jsonrpc !== '2.0') || typeof req.method !== 'string') {
+    send({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } });
+    return;
+  }
   const { id, method, params } = req;
+  const reply = (message) => { if (Object.hasOwn(req, 'id')) send(message); };
   if (method === 'initialize') {
-    send({ jsonrpc: '2.0', id, result: server });
+    reply({ jsonrpc: '2.0', id, result: server });
     return;
   }
   if (method === 'notifications/initialized' || method?.startsWith('notifications/')) return;
   if (method === 'ping') {
-    send({ jsonrpc: '2.0', id, result: {} });
+    reply({ jsonrpc: '2.0', id, result: {} });
     return;
   }
   if (method === 'tools/list') {
-    send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
+    reply({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
     return;
   }
   if (method === 'tools/call') {
-    const result = handleCall(params?.name, params?.arguments);
-    if (result === null) {
-      send({ jsonrpc: '2.0', id, error: { code: -32602, message: `Unknown tool: ${params?.name}` } });
+    let result;
+    try {
+      result = handleCall(params?.name, params?.arguments);
+    } catch (error) {
+      reply({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: `工具执行失败：${error?.message ?? String(error)}` }], isError: true } });
       return;
     }
-    send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result } });
+    if (result === null) {
+      reply({ jsonrpc: '2.0', id, error: { code: -32602, message: `Unknown tool: ${params?.name}` } });
+      return;
+    }
+    reply({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result } });
     return;
   }
-  send({ jsonrpc: '2.0', id: id ?? null, error: { code: -32601, message: `Method not found: ${method}` } });
+  reply({ jsonrpc: '2.0', id: id ?? null, error: { code: -32601, message: `Method not found: ${method}` } });
 });

@@ -148,13 +148,15 @@ export function diffOpenApi(oldSpec, newSpec) {
       const oldOp = oldPaths[path]?.[m];
       const newOp = newPaths[path]?.[m];
       if (!oldOp || !newOp) continue;
+      const newParams = new Map((newOp.parameters ?? []).map((item) => [`${item.in}\u0000${item.name}`, item]));
+      const oldParams = new Map((oldOp.parameters ?? []).map((item) => [`${item.in}\u0000${item.name}`, item]));
       for (const p of oldOp.parameters ?? []) {
-        if (p.required && !(newOp.parameters ?? []).some((np) => np.name === p.name && np.in === p.in)) {
+        if (p.required && !newParams.has(`${p.in}\u0000${p.name}`)) {
           breaking.push(`必填参数被删除：${m.toUpperCase()} ${path}（${p.name}）`);
         }
       }
       for (const p of newOp.parameters ?? []) {
-        const oldP = (oldOp.parameters ?? []).find((np) => np.name === p.name && np.in === p.in);
+        const oldP = oldParams.get(`${p.in}\u0000${p.name}`);
         if (p.required && !oldP?.required) breaking.push(`新增必填参数：${m.toUpperCase()} ${path}（${p.name}）`);
       }
       const newCodes = new Set(Object.keys(newOp.responses ?? {}));

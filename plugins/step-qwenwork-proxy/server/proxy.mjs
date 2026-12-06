@@ -2,6 +2,7 @@ import { listAliases, resolveAlias } from './aliases.mjs';
 
 const DEFAULT_BASE_URL = 'http://127.0.0.1:8317/v1';
 const MAX_RESPONSE_CHARS = 2_000_000;
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
 export class ProxyError extends Error {
   constructor(code, message, status = 0) {
@@ -60,8 +61,35 @@ async function requestJson(config, path, { method = 'GET', body } = {}) {
     }
     throw new ProxyError('upstream-unreachable', `无法连接 EasyCLIProxyAPI：${safeMessage(error?.message)}`);
   }
-  const raw = await response.text();
-  if (raw.length > MAX_RESPONSE_CHARS) {
+  let raw = '';
+  if (response.body?.getReader) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let receivedBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        receivedBytes += value.byteLength;
+        if (receivedBytes > MAX_RESPONSE_BYTES || raw.length + value.byteLength > MAX_RESPONSE_CHARS) {
+          await reader.cancel();
+          throw new ProxyError('upstream-response-too-large', 'EasyCLIProxyAPI 响应超过 2 MB，已停止读取');
+        }
+        raw += decoder.decode(value, { stream: true });
+      }
+      raw += decoder.decode();
+    } catch (error) {
+      if (error?.name === 'TimeoutError') {
+        throw new ProxyError('upstream-timeout', `EasyCLIProxyAPI 请求超时（${config.timeoutMs}ms）`);
+      }
+      throw error;
+    } finally {
+      reader.releaseLock();
+    }
+  } else {
+    raw = await response.text();
+  }
+  if (raw.length > MAX_RESPONSE_CHARS || Buffer.byteLength(raw, 'utf8') > MAX_RESPONSE_BYTES) {
     throw new ProxyError('upstream-response-too-large', 'EasyCLIProxyAPI 响应超过 2 MB，已停止读取');
   }
   let data = null;

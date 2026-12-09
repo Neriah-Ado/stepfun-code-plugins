@@ -103,7 +103,7 @@ Set `STEP_ORCHESTRA_AUTOBUILD=0` to opt out.
 
 ```toml
 # StepCode configuration
-packages = [ "E:\\Project\\...\\step-orchestra" ]
+packages = [ "/path/to/step-orchestra" ]
 ```
 
 > The official documentation describes `~/.stepcode/agent/settings.json`, but 0.1.1

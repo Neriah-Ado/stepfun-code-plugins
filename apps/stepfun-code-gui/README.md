@@ -97,7 +97,7 @@ Go 构建（仅首次，约 10–30 秒，完成后日志提示再次运行 `/or
 
 ```toml
 # StepCode configuration
-packages = [ "E:\\Project\\...\\step-orchestra" ]
+packages = [ "/path/to/step-orchestra" ]
 ```
 
 > 官方文档描述为 `~/.stepcode/agent/settings.json`，实测 0.1.1 版本写入

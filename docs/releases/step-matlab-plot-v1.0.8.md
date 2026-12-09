@@ -30,7 +30,7 @@
 | 残余审计探针 | 4/4 通过 |
 | 子代理交叉验证 | 3 路全部 PASS |
 
-真实 MATLAB 环境：Windows + MATLAB R2026a Update 5，116 个工具箱。
+真实 MATLAB 环境：Windows + MATLAB R2026a。
 
 ### 升级方式
 

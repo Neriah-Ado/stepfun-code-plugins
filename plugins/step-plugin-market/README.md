@@ -52,6 +52,7 @@
 - 不执行目录中的任意 `install` 命令，不把 DSH/Cordis 包直接复制进 Step Code 插件目录。
 - 安装、卸载、恢复、联网克隆默认 dry-run，只有 `confirm === true` 才执行。
 - 收藏、分组、备注和备份不写入 API Key；备份路径必须位于插件市场备份目录内。
+- 仓库 `subpath`、安装源与备份路径均做真实路径 containment 校验，拒绝路径穿越和越界符号链接。
 - MCP server 走 stdio JSON-RPC，安全边界是启动它的 Step Code 宿主进程。
 
 ## 环境变量

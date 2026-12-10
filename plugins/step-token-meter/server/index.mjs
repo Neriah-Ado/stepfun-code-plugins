@@ -24,7 +24,7 @@ function collectRecords() {
   const root = sessionDir();
   const records = [];
   const warnings = [];
-  const stack = [root];
+  const stack = [{ dir: root, depth: 0 }];
   const limits = { files: 10000, bytes: 512 * 1024 * 1024, fileBytes: 64 * 1024 * 1024, depth: 64 };
   let files = 0;
   let bytes = 0;
@@ -34,7 +34,7 @@ function collectRecords() {
     else truncated = true;
   };
   while (stack.length) {
-    const dir = stack.pop();
+    const { dir, depth } = stack.pop();
     let entries;
     try {
       entries = readdirSync(dir, { withFileTypes: true });
@@ -45,8 +45,10 @@ function collectRecords() {
     for (const entry of entries) {
       if (files >= limits.files || bytes >= limits.bytes) { truncated = true; break; }
       const path = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (dir.split(/[\\/]/).length < limits.depth) stack.push(path);
+      if (entry.isSymbolicLink()) {
+        warn(`skipped-symlink: ${path}`);
+      } else if (entry.isDirectory()) {
+        if (depth + 1 < limits.depth) stack.push({ dir: path, depth: depth + 1 });
         else truncated = true;
       } else if (entry.name.endsWith('.jsonl')) {
         try {

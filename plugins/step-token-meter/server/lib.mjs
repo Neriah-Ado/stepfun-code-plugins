@@ -209,12 +209,41 @@ export function checkBudget(monthCost, budget) {
 }
 
 // ---------- 多机数据合并（TM-130-2）：标准格式为 v1.0.0 CSV，按 day,project,model 求和，成本按本机单价重算 ----------
+function csvCell(value) {
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let quoted = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    const next = text[index + 1];
+    if (quoted) {
+      if (char === '"' && next === '"') { field += '"'; index += 1; }
+      else if (char === '"') quoted = false;
+      else field += char;
+      continue;
+    }
+    if (char === '"' && field.length === 0) quoted = true;
+    else if (char === ',') { row.push(field); field = ''; }
+    else if (char === '\n' || char === '\r') {
+      if (char === '\r' && next === '\n') index += 1;
+      row.push(field); rows.push(row); row = []; field = '';
+    } else field += char;
+  }
+  if (field.length > 0 || row.length > 0) { row.push(field); rows.push(row); }
+  return rows;
+}
+
 export function mergeCsvs(texts, prices) {
   const buckets = new Map();
   for (const text of texts ?? []) {
-    const lines = text.split(/\r?\n/).filter(Boolean);
-    for (const line of lines.slice(1)) {
-      const cols = line.split(',');
+    for (const cols of parseCsv(String(text)).slice(1)) {
       if (cols.length !== 9) continue;
       const [day, project, model, input, output, cacheRead, cacheWrite] = cols;
       const key = `${day}\u0000${project}\u0000${model}`;
@@ -230,7 +259,7 @@ export function mergeCsvs(texts, prices) {
   }
   const rows = [...buckets.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
   const header = 'day,project,model,input,output,cache_read,cache_write,total,cost';
-  const body = rows.map((r) => [r.day, r.project, r.model, r.input, r.output, r.cacheRead, r.cacheWrite, r.total, r.cost.toFixed(4)].join(','));
+  const body = rows.map((r) => [csvCell(r.day), csvCell(r.project), csvCell(r.model), r.input, r.output, r.cacheRead, r.cacheWrite, r.total, r.cost.toFixed(4)].join(','));
   return `${[header, ...body].join('\n')}\n`;
 }
 
@@ -238,7 +267,7 @@ export function toCsv(records, prices) {
   const header = 'day,project,model,input,output,cache_read,cache_write,total,cost';
   const rows = records.map((r) => {
     const { cost } = costOf(r, prices);
-    return [dayOf(r.timestamp), r.project, r.model, r.input, r.output, r.cacheRead, r.cacheWrite, r.total, cost.toFixed(4)].join(',');
+    return [csvCell(dayOf(r.timestamp)), csvCell(r.project), csvCell(r.model), r.input, r.output, r.cacheRead, r.cacheWrite, r.total, cost.toFixed(4)].join(',');
   });
   return [header, ...rows].join('\n') + '\n';
 }

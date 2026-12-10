@@ -12,14 +12,15 @@ const PATH_PARAM_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const OPERATION_ID_RE = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
 const RESPONSE_CODE_RE = /^(?:[1-5]\d\d|[1-5]XX|default)$/;
 const MAX_SERVER_URL_LEN = 2048;
+const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
 export function validateOpenApi(spec) {
   const errors = [];
-  if (!spec || typeof spec !== 'object') return { valid: false, errors: ['spec 必须是 JSON 对象'] };
+  if (!isRecord(spec)) return { valid: false, errors: ['spec 必须是 JSON 对象'] };
   const version = String(spec.openapi ?? '');
   if (!/^3\.\d+\.\d+$/.test(version)) errors.push(`openapi 字段缺失或非 3.x：${version || '(空)'}`);
-  if (!spec.info?.title) errors.push('info.title 缺失');
-  if (!spec.info?.version) errors.push('info.version 缺失');
+  if (!isRecord(spec.info) || !spec.info.title) errors.push('info.title 缺失');
+  if (!isRecord(spec.info) || !spec.info.version) errors.push('info.version 缺失');
   if (spec.servers !== undefined) {
     if (!Array.isArray(spec.servers)) errors.push('servers 必须是数组');
     else {
@@ -30,22 +31,29 @@ export function validateOpenApi(spec) {
     }
   }
   const paths = spec.paths ?? {};
-  if (Object.keys(paths).length === 0) errors.push('paths 为空');
+  if (!isRecord(paths)) errors.push('paths 必须是对象');
+  if (isRecord(paths) && Object.keys(paths).length === 0) errors.push('paths 为空');
   const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace'];
   const operations = [];
-  for (const [path, item] of Object.entries(paths)) {
+  for (const [path, item] of Object.entries(isRecord(paths) ? paths : {})) {
     if (!path.startsWith('/')) errors.push(`path 未以 / 开头：${path}`);
     // C-04：path 会被拼进 TS/mock/Python 模板，仅允许 URL 安全字符（拒绝引号、分号、反引号、$、空白、控制符等）
     if (!PATH_RE.test(path)) errors.push(`path 含非法字符（仅允许 A-Za-z0-9 . _ ~ / { } -）：${String(path).slice(0, 80)}`);
+    if (!isRecord(item)) { errors.push(`${path}: path item 必须是对象`); continue; }
     for (const method of HTTP_METHODS) {
-      const op = item?.[method];
+      const op = item[method];
       if (!op) continue;
+      if (!isRecord(op)) { errors.push(`${method.toUpperCase()} ${path}: operation 必须是对象`); continue; }
       operations.push({ path, method, op });
-      if (!op.responses || Object.keys(op.responses).length === 0) errors.push(`${method.toUpperCase()} ${path} 缺少 responses`);
+      if (!isRecord(op.responses) || Object.keys(op.responses).length === 0) errors.push(`${method.toUpperCase()} ${path} 缺少 responses`);
       else {
         for (const code of Object.keys(op.responses)) {
           if (!RESPONSE_CODE_RE.test(code)) errors.push(`${method.toUpperCase()} ${path} 响应码非法：${String(code).slice(0, 40)}`);
         }
+      }
+      if (op.parameters !== undefined && !Array.isArray(op.parameters)) {
+        errors.push(`${method.toUpperCase()} ${path} 的 parameters 必须是数组`);
+        continue;
       }
       // C-04：path 参数名会变成生成的函数参数/插值变量，必须是合法标识符
       for (const p of op.parameters ?? []) {
@@ -106,7 +114,8 @@ export function generateMockServer(spec, { style = 'express' } = {}) {
   // C-04：path/响应码已在 validateOpenApi 过白名单（无引号/分号/反引号等），不会逃逸出字符串/模板
   const routes = check.operations.map(({ path, method, op }) => {
     const real = path.replace(/\{(\w+)\}/g, ':$1');
-    const code = Object.keys(op.responses ?? {})[0] ?? '200';
+    const declaredCode = Object.keys(op.responses ?? {})[0] ?? '200';
+    const code = /^[1-5]\d\d$/.test(declaredCode) ? declaredCode : '200';
     if (style === 'msw') {
       return `http.${method}('${real}', async () => {\n  return HttpResponse.json({ mock: true }, { status: ${code} });\n}),`;
     }

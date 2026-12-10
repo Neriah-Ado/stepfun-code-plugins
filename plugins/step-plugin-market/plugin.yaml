@@ -35,3 +35,15 @@ versions:
       - "有界读取、分页、缓存与稀疏克隆避免无界资源占用"
     risks:
       - "社区目录主要为 DSH/Cordis 插件，需逐插件验证 Step Code 兼容性"
+  - version: "1.0.1"
+    type: patch
+    theme: 路径与符号链接安全加固
+    status: done
+    notes: "兼容性检查拒绝 subpath 穿越与非法引用；安装、诊断和备份恢复增加真实路径 containment 与符号链接逃逸检查。"
+    tasks:
+      - id: SPM-101-1
+        title: "修复仓库 subpath、安装源与备份路径穿越风险"
+        done: true
+    acceptance:
+      - "穿越与越界符号链接样本在联网或写盘前被拒绝"
+    risks: []

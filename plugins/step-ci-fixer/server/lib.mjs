@@ -135,17 +135,46 @@ export function runStatus(runId) {
   }
 }
 
+function truncateUtf8(value, maxBytes) {
+  const text = String(value ?? '');
+  if (Buffer.byteLength(text, 'utf8') <= maxBytes) return text;
+  let result = text;
+  while (result.length > 0 && Buffer.byteLength(result, 'utf8') > maxBytes) result = result.slice(0, -1);
+  return result;
+}
+
 export function fetchPrComments(prNumber, { maxBytes = 8 * 1024 } = {}) {
   const id = normalizeRunId(prNumber);
   if (!id) return { error: 'invalid-argument', reason: 'prNumber 必须是正整数' };
+  const byteLimit = Math.max(1024, Math.min(Math.floor(Number(maxBytes)) || 8 * 1024, 64 * 1024));
   const r = runGh(['pr', 'view', id, '--json', 'comments']);
   if (r.missing) return { error: 'gh-missing', guidance: GH_MISSING_GUIDANCE };
   if (r.code !== 0) return { error: 'gh-failed', stderr: r.stderr.slice(0, 300) };
   try {
-    const comments = (JSON.parse(r.stdout || '[]').comments ?? []).map((c) => ({ author: c.author?.login, body: c.body }));
-    const text = comments.map((c) => `@${c.author}: ${c.body}`).join('\n');
-    const buf = Buffer.from(text, 'utf8');
-    return { comments, truncated: buf.length > maxBytes, text: (buf.length > maxBytes ? buf.subarray(0, maxBytes) : buf).toString('utf8') };
+    const source = JSON.parse(r.stdout || '[]').comments ?? [];
+    const comments = [];
+    const lines = [];
+    let usedBytes = 0;
+    let truncated = false;
+    for (const comment of source) {
+      if (comments.length >= 100) { truncated = true; break; }
+      const author = String(comment.author?.login ?? 'unknown');
+      const rawBody = String(comment.body ?? '');
+      const body = truncateUtf8(rawBody, 1000);
+      if (body.length < rawBody.length) truncated = true;
+      const prefix = `@${author}: `;
+      const separatorBytes = lines.length > 0 ? 1 : 0;
+      const remaining = byteLimit - usedBytes - separatorBytes;
+      const bodyLimit = remaining - Buffer.byteLength(prefix, 'utf8');
+      if (bodyLimit <= 0) { truncated = true; break; }
+      const boundedBody = truncateUtf8(body, bodyLimit);
+      comments.push({ author, body: boundedBody });
+      lines.push(`${prefix}${boundedBody}`);
+      usedBytes += separatorBytes + Buffer.byteLength(`${prefix}${boundedBody}`, 'utf8');
+      if (boundedBody.length < body.length) { truncated = true; break; }
+    }
+    truncated = truncated || source.length > comments.length;
+    return { comments, totalCount: source.length, truncated, text: lines.join('\n') };
   } catch {
     return { error: 'parse-failed' };
   }

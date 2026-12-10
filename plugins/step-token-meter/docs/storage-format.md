@@ -1,7 +1,6 @@
 # Step Code 会话存储格式逆向笔记（TM-100-1）
 
-> 状态：**实机校准 pending**。本机（Windows 11，2026-09-27）未安装 Step Code，`~/.stepcode` 不存在；
-> 字段语义按官方仓库（stepfun-ai/Step-Code，MIT）与同类终端 Agent（Claude Code）存储惯例推断。
+> 状态：**实机校准 pending**。字段语义按官方仓库（stepfun-ai/Step-Code，MIT）与同类终端 Agent（Claude Code）存储惯例推断。
 > 解析层（tests/lib/usage-parse.mjs）按本文「容错策略」实现，格式变动只影响别名表。
 
 ## 1. 预期目录布局
@@ -21,7 +20,7 @@ munged-path：项目绝对路径中的 `\ / : .` 等替换为 `-`（同类产品
 {
   "type": "assistant",
   "timestamp": "2026-09-27T08:15:30.000Z",
-  "cwd": "E:/Project/demo",
+  "cwd": "/path/to/project",
   "message": {
     "model": "glm-4.7",
     "usage": {

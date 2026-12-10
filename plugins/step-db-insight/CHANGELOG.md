@@ -1,5 +1,12 @@
 # Changelog — step-db-insight
 
+## [1.3.5] - 2026-12-10
+
+### 安全
+
+- 只读守卫拒绝 `nextval`、`pg_read_file`、`pg_terminate_backend`、`set_config` 等副作用或宿主文件访问函数。
+- 只读查询通过 `PGOPTIONS=default_transaction_read_only=on` 增加数据库会话级只读保护；非法 URL 百分号编码返回明确凭据错误。
+
 ## [1.3.4] - 2026-12-06
 
 ### 修复

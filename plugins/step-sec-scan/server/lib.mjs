@@ -47,6 +47,7 @@ export function secretFingerprint(value) {
 
 export function scanSecretsInText(diffText) {
   const findings = [];
+  const seen = new Set();
   let currentFile = null;
   let lineNo = 0;
   for (const line of String(diffText).split(/\r?\n/)) {
@@ -59,21 +60,27 @@ export function scanSecretsInText(diffText) {
     if (currentFile && line.startsWith('+') && !line.startsWith('+++')) lineNo += 1;
     if (!currentFile) continue;
     const noisy = isNoisePath(currentFile);
-    for (const p of SECRET_PATTERNS) {
-      const m = p.re.exec(line);
-      if (!m) continue;
-      const value = m[1] ?? m[0];
-      if (isPlaceholderValue(value)) continue;
-      findings.push({
-        id: p.id,
-        file: currentFile,
-        line: lineNo,
-        severity: noisy ? 'low' : 'critical',
-        ...(noisy ? { noise: true, noiseReason: '测试/示例/文档路径，命中非占位值：降级 low 但不丢弃' } : {}),
-        evidence: redactSecretEvidence(line),
-        fingerprint: secretFingerprint(value),
-      });
-      break; // 同一行只报首个命中，避免同一值被多条规则重复计数
+    for (const pattern of SECRET_PATTERNS) {
+      const flags = pattern.re.flags.includes('g') ? pattern.re.flags : `${pattern.re.flags}g`;
+      const regex = new RegExp(pattern.re.source, flags);
+      let match;
+      while ((match = regex.exec(line)) !== null) {
+        const value = match[1] ?? match[0];
+        if (isPlaceholderValue(value)) continue;
+        const fingerprint = secretFingerprint(value);
+        const key = `${currentFile}\u0000${lineNo}\u0000${fingerprint}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        findings.push({
+          id: pattern.id,
+          file: currentFile,
+          line: lineNo,
+          severity: noisy ? 'low' : 'critical',
+          ...(noisy ? { noise: true, noiseReason: '测试/示例/文档路径，命中非占位值：降级 low 但不丢弃' } : {}),
+          evidence: redactSecretEvidence(line),
+          fingerprint,
+        });
+      }
     }
   }
   return findings;

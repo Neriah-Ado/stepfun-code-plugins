@@ -109,3 +109,15 @@ versions:
     acceptance:
       - "现有门禁与 optimization 回归测试通过"
     risks: []
+  - version: "1.3.4"
+    type: patch
+    theme: OpenAPI 容错修复
+    status: done
+    notes: "default/通配响应码生成合法 mock 状态；畸形容器返回结构化校验错误。"
+    tasks:
+      - id: AF-134-1
+        title: "修复 mock 响应码与畸形 OpenAPI 容器处理"
+        done: true
+    acceptance:
+      - "default 响应码生成 status(200)；parameters 对象不再抛迭代异常"
+    risks: []

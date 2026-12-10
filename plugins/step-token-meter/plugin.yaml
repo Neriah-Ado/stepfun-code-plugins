@@ -109,3 +109,15 @@ versions:
     acceptance:
       - "现有门禁与 optimization 回归测试通过"
     risks: []
+  - version: "1.3.3"
+    type: patch
+    theme: CSV 与遍历安全加固
+    status: done
+    notes: "CSV 公式中和与引号 round-trip；会话遍历跳过符号链接并修正深度预算。"
+    tasks:
+      - id: TM-133-1
+        title: "修复 CSV 注入与符号链接遍历风险"
+        done: true
+    acceptance:
+      - "公式前缀被中和，含逗号字段可正确合并"
+    risks: []

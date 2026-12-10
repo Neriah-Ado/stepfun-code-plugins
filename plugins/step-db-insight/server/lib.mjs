@@ -19,6 +19,7 @@ export const CREDENTIAL_GUIDANCE = [
 
 const WRITE_RE = /\b(insert|update|delete|drop|alter|truncate|grant|revoke|create|vacuum|call|do|merge|replace|copy)\b/i;
 const ALLOWED_PREFIX = /^\s*(select|explain|show|table|values|with)\b/i;
+const FORBIDDEN_READ_FUNCTION_RE = /\b(nextval|setval|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|lo_import|lo_export|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_create_restore_point|pg_backup_start|pg_backup_stop|pg_switch_wal|pg_promote|set_config|pg_advisory_lock|pg_advisory_xact_lock|pg_sleep|dblink|postgres_fdw)\b/i;
 
 /**
  * 强制只读解析（DI-100-2 的核心，对抗式设计）：
@@ -35,6 +36,9 @@ export function assertReadOnlyQuery(sql) {
   if (WRITE_RE.test(stripped)) {
     // WITH 内允许嵌套 SELECT；其余任何写关键字出现即拒绝（含 EXPLAIN ANALYZE DELETE）
     return { ok: false, reason: `检测到疑似写操作关键字，已拒绝（只读模式）` };
+  }
+  if (FORBIDDEN_READ_FUNCTION_RE.test(stripped)) {
+    return { ok: false, reason: '检测到可能产生副作用或读取宿主文件的 PostgreSQL 函数，已拒绝（只读模式）' };
   }
   if (/\binto\b/i.test(stripped)) {
     return { ok: false, reason: 'SELECT INTO 属于写行为，已拒绝' };
@@ -137,13 +141,29 @@ export function parseDatabaseUrl(databaseUrl) {
     } catch {
       return { error: 'invalid-credential-url', guidance: 'DATABASE_URL 不是合法连接串；请使用 postgres://user:pass@host:port/db 形式。' };
     }
+    const decode = (value) => {
+      try { return decodeURIComponent(value); }
+      catch { return null; }
+    };
     const env = {};
     if (u.hostname) env.PGHOST = u.hostname;
     if (u.port) env.PGPORT = u.port;
-    if (u.username) env.PGUSER = decodeURIComponent(u.username);
-    if (u.password) env.PGPASSWORD = decodeURIComponent(u.password);
+    if (u.username) {
+      const user = decode(u.username);
+      if (user === null) return { error: 'invalid-credential-url', guidance: 'DATABASE_URL 用户名包含非法百分号编码。' };
+      env.PGUSER = user;
+    }
+    if (u.password) {
+      const password = decode(u.password);
+      if (password === null) return { error: 'invalid-credential-url', guidance: 'DATABASE_URL 密码包含非法百分号编码。' };
+      env.PGPASSWORD = password;
+    }
     const db = u.pathname.replace(/^\//, '');
-    if (db) env.PGDATABASE = decodeURIComponent(db);
+    if (db) {
+      const database = decode(db);
+      if (database === null) return { error: 'invalid-credential-url', guidance: 'DATABASE_URL 数据库名包含非法百分号编码。' };
+      env.PGDATABASE = database;
+    }
     for (const [key, value] of u.searchParams) {
       const envKey = PG_ENV_KEYS[key.toLowerCase()];
       if (envKey) env[envKey] = value;
@@ -155,13 +175,14 @@ export function parseDatabaseUrl(databaseUrl) {
   return { error: 'invalid-credential-url', guidance: '无法解析 DATABASE_URL；请使用 postgres://user:pass@host:port/db 或 libpq conninfo（host=... dbname=...）。' };
 }
 
-export function runPsql(sql, { databaseUrl, timeoutMs = 30000 } = {}) {
+export function runPsql(sql, { databaseUrl, timeoutMs = 30000, readOnly = false } = {}) {
   if (typeof sql !== 'string' || sql.length > 1024 * 1024) return { invalidArgument: true, reason: 'SQL 超过 1 MB 上限，请改用 SQL 文件' };
   const url = databaseUrl ?? process.env.DATABASE_URL;
   if (!url) return { missingCredential: true };
   const parsed = parseDatabaseUrl(url);
   if (parsed.error) return { invalidCredential: true, guidance: parsed.guidance };
   const env = { ...process.env, ...parsed.env };
+  if (readOnly) env.PGOPTIONS = [env.PGOPTIONS, '-c default_transaction_read_only=on'].filter(Boolean).join(' ');
   const options = { encoding: 'utf8', shell: false, env, timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024 };
   const result = process.env.PSQL_FAKE
     ? spawnSync(process.execPath, [process.env.PSQL_FAKE, sql], options)
@@ -177,7 +198,7 @@ export function runPsql(sql, { databaseUrl, timeoutMs = 30000 } = {}) {
 export function readOnlyQuery(sql, opts) {
   const guard = assertReadOnlyQuery(sql);
   if (!guard.ok) return { rejected: true, reason: guard.reason };
-  const r = runPsql(sql, opts);
+  const r = runPsql(sql, { ...opts, readOnly: true });
   if (r.missingCredential) return { error: 'missing-credential', guidance: CREDENTIAL_GUIDANCE };
   if (r.invalidCredential) return { error: 'invalid-credential', guidance: r.guidance };
   if (r.missing) return { error: 'psql-missing', guidance: '未检测到 psql CLI。请安装 PostgreSQL 客户端工具后重试。' };

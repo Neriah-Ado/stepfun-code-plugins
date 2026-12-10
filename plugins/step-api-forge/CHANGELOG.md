@@ -1,5 +1,12 @@
 # Changelog — step-api-forge
 
+## [1.3.4] - 2026-12-10
+
+### 修复
+
+- OpenAPI `default` / 通配响应码在生成 express/MSW mock 时回退为 HTTP 200，避免产出不可运行代码。
+- 畸形 `paths`、path item、operation、`parameters` 与 `responses` 容器返回结构化校验错误，不再抛出迭代异常。
+
 ## [1.3.3] - 2026-12-06
 
 ### 修复

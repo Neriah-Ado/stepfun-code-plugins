@@ -38,7 +38,8 @@ node tests/validate.mjs   # petstore 样例端到端（含 MCP 冒烟）
 ## 边界与限制
 
 - 生成的代码/文档来自 spec 输入，因此把 spec 当**不可信数据**处理：path、path 参数名、`operationId`、响应码先过白名单校验，`servers[].url` 作为字符串字面量转义，TS 注释与文档页 HTML 全量转义。
-- 非法 spec 会在 `validate_spec` 阶段报错并停止生成；从第三方来源拿 spec 时，仍建议在运行生成产物前人工审查。
+- 非法 spec 会在 `validate_spec` 阶段报错并停止生成；畸形容器返回结构化错误，不再触发未处理迭代异常。
+- `default` / 通配响应码在 mock 中回退为 HTTP 200，保证生成物可运行；从第三方来源拿 spec 时，仍建议在运行生成产物前人工审查。
 - 本 server 只返回文本，不写文件、不执行生成代码；是否落盘/运行由用户决定。
 - MCP server 走 stdio JSON-RPC，**无认证、无审计日志**：安全边界即启动它的宿主进程（stdio 继承宿主信任）。
 - **仅限本机**：不要将 stdio 桥接为网络/tcp 服务，也不要把本插件 server 暴露到公网。

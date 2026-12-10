@@ -1,58 +1,27 @@
 #!/usr/bin/env node
 /** Step Code 插件实机诊断：清单校验 + MCP initialize/tools/list 握手。 */
-import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
-import { join, dirname, resolve, relative, isAbsolute } from 'node:path';
+import { readdirSync, existsSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { inspectPluginManifest } from './lib/plugin-manifest.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const jsonOnly = args.includes('--json');
 const timeoutMs = Math.max(1000, Math.min(Number(args.find((arg) => arg.startsWith('--timeout='))?.split('=')[1]) || 10000, 60000));
-const SAFE_ID = /^[a-z0-9][a-z0-9._-]*$/;
-const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
-const FORBIDDEN = ['hooks', 'lspServers'];
-
-function contained(root, target) {
-  const rel = relative(root, target);
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
-}
 
 function inspectManifest(pluginDir) {
-  const manifestPath = join(pluginDir, 'step.plugin.json');
-  const errors = [];
-  if (!existsSync(manifestPath)) return { errors: ['缺少 step.plugin.json'] };
-  try {
-    if (statSync(manifestPath).size >= 512 * 1024) errors.push('清单必须小于 512 KiB');
-    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-    if (!SAFE_ID.test(manifest.id ?? '')) errors.push('id 非法');
-    if (manifest.id !== pluginDir.split(/[\\/]/).at(-1)) errors.push('id 与目录名不一致');
-    if (!SEMVER.test(manifest.version ?? '')) errors.push('version 不是 semver');
-    for (const key of FORBIDDEN) if (key in manifest) errors.push(`包含不支持的字段 ${key}`);
-    for (const key of ['skills', 'commands', 'agents']) {
-      for (const item of manifest[key] ?? []) {
-        const target = resolve(pluginDir, item);
-        if (!contained(pluginDir, target)) errors.push(`${key} 路径逃逸：${item}`);
-        else if (!existsSync(target)) errors.push(`${key} 资源不存在：${item}`);
-      }
-    }
-    if (manifest.mcpServers && typeof manifest.mcpServers === 'string') {
-      const target = resolve(pluginDir, manifest.mcpServers);
-      if (!contained(pluginDir, target) || !existsSync(target)) errors.push('mcpServers 路径无效');
-    }
-    return { manifest, errors };
-  } catch (error) {
-    return { errors: [`清单解析失败：${error?.message ?? error}`] };
-  }
+  return inspectPluginManifest(pluginDir);
 }
 
 function handshake(pluginDir, declaration, serverName) {
   return new Promise((resolvePromise) => {
-    if (!declaration?.command || !Array.isArray(declaration.args)) {
-      resolvePromise({ name: serverName, ok: false, error: 'MCP 声明缺少 command/args' });
+    if (!declaration?.command || (declaration.args !== undefined && !Array.isArray(declaration.args))) {
+      resolvePromise({ name: serverName, ok: false, error: 'MCP 声明缺少 command 或 args 类型非法' });
       return;
     }
-    const child = spawn(declaration.command, declaration.args, {
+    const child = spawn(declaration.command, declaration.args ?? [], {
       cwd: declaration.cwd ? resolve(pluginDir, declaration.cwd) : pluginDir,
       env: { ...process.env, ...(declaration.env ?? {}) },
       stdio: ['pipe', 'pipe', 'pipe'],

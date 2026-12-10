@@ -36,7 +36,7 @@ stepcode-plugins/
 | # | 检查项 | 通过标准 |
 |---|---|---|
 | G1 | 功能闭环 | 本版本全部任务 done，且在 ≥2 个真实项目（非玩具仓库）验证通过 |
-| G2 | 清单规范 | `step.plugin.json`：`id` 匹配 `^[a-z0-9][a-z0-9._-]*$`；`requiresEnv` 声明完整；文件 <512KB |
+| G2 | 清单规范 | `step.plugin.json` 通过 `scripts/lib/plugin-manifest.mjs` 的官方字段、语义版本、相对路径、Skills/Commands frontmatter、MCP 与 `provision` 校验；`entry` 仅作元数据记录；文件 <512KB |
 | G3 | 权限安全 | 危险操作（rm / force push / git push / 写库 / 删容器）全部有确认步骤或白名单 |
 | G4 | 降级路径 | 外部依赖（gh / docker / gitleaks 等）缺失时输出安装指引，不裸报错 |
 | G5 | 文档 | README 更新、CHANGELOG 有本版本条目、核心命令有使用示例 |

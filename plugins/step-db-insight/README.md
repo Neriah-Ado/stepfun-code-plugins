@@ -1,6 +1,6 @@
 # step-db-insight — 数据库只读助手
 
-MCP server（零依赖 Node）：**双重只读防线**（语句白名单解析 + 建议只读账号）+ `psql` CLI 执行层（测试缝可换）。
+MCP server（零依赖 Node）：**三层只读防线**（语句白名单解析 + 高风险函数拦截 + 只读会话）+ 建议只读账号，执行层使用 `psql` CLI（测试缝可换）。
 
 ## 它解决什么
 
@@ -36,7 +36,8 @@ node tests/validate.mjs   # 含 9 条对抗样本的只读守卫测试
 - **macOS**：`brew install libpq`，将 `/opt/homebrew/opt/libpq/bin`（Apple Silicon）或 `/usr/local/opt/libpq/bin`（Intel）加入 `PATH`。
 - 连接串**不会**作为 `psql` 的 argv：插件解析后经 `PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE`（及 `sslmode` 等）环境变量传给子进程，避免密码出现在进程列表或审计日志。
 - `describe_table` / `sample_rows` 的表名走标识符白名单（`[A-Za-z_][A-Za-z0-9_$]*`，可 `schema.table`，长度上限 63）。
-- **插件白名单不是沙箱**：真正的安全边界是数据库只读账号（仅 `GRANT SELECT`）或只读事务，请勿用超级用户连接。
+- 只读查询会设置 `PGOPTIONS=default_transaction_read_only=on`，并拒绝 `nextval`、`pg_read_file`、`pg_terminate_backend`、`set_config` 等副作用或宿主文件访问函数。
+- **插件白名单不是沙箱**：真正的安全边界仍是数据库只读账号（仅 `GRANT SELECT`）或只读事务，请勿用超级用户连接。
 - `write_confirm` 的 `confirm` 只是显式确认语义，最终仍应由人类在宿主侧确认；只读工具也一样，不要将不可信请求直接转给本 server。
 - MCP server 走 stdio JSON-RPC，**无认证、无审计日志**：安全边界即启动它的宿主进程（stdio 继承宿主信任）。
 - **仅限本机**：不要将 stdio 桥接为网络/tcp 服务，也不要把本插件 server 暴露到公网；如需网络化，必须自行增加认证与访问控制。

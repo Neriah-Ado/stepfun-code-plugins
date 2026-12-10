@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile, writeFile, mkdir, readdir, stat, rename, cp, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, readdir, stat, lstat, realpath, rename, cp, mkdtemp, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, delimiter } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -9,6 +9,50 @@ const execFileAsync = promisify(execFile);
 const SAFE_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const FORBIDDEN = ['hooks', 'lspServers'];
+
+async function realContained(root, target) {
+  try {
+    const [realRoot, realTarget] = await Promise.all([realpath(root), realpath(target)]);
+    const rel = relative(realRoot, realTarget);
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  } catch {
+    return false;
+  }
+}
+
+function normalizeSubpath(value) {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string') throw new Error('subpath 必须是字符串');
+  const normalized = value.trim().replace(/\\/g, '/');
+  if (!normalized || normalized.startsWith('/') || normalized.startsWith('-') || /^[A-Za-z]:/.test(normalized)) throw new Error('subpath 必须是市场目录内的相对路径');
+  const parts = normalized.split('/');
+  if (parts.some((part) => !part || part === '.' || part === '..')) throw new Error('subpath 包含非法路径段');
+  return parts.join('/');
+}
+
+function normalizeBranch(value) {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string') throw new Error('branch 必须是字符串');
+  const branch = value.trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/.test(branch) || branch.includes('..') || branch.includes('//') || branch.startsWith('/') || branch.endsWith('/') || branch.endsWith('.')) throw new Error('branch 不是合法的 Git 引用');
+  return branch;
+}
+
+async function assertNoEscapingSymlinks(root) {
+  const realRoot = await realpath(root);
+  const stack = [root];
+  while (stack.length) {
+    const dir = stack.pop();
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isSymbolicLink()) {
+        if (!(await realContained(realRoot, path))) throw new Error(`插件包含越界符号链接：${entry.name}`);
+      } else if (entry.isDirectory()) {
+        stack.push(path);
+      }
+    }
+  }
+}
 
 export function marketPaths(env = process.env) {
   const root = join(storageRoot(env), 'plugin-market');
@@ -103,10 +147,21 @@ export async function listInstalled(userDir, projectDir) {
       const errors = [];
       for (const key of FORBIDDEN) if (key in manifest) errors.push(`不支持的字段 ${key}`);
       for (const key of ['skills', 'commands', 'agents']) {
-        for (const item of manifest[key] ?? []) {
+        if (manifest[key] === undefined) continue;
+        if (!Array.isArray(manifest[key])) { errors.push(`${key} 必须是路径数组`); continue; }
+        for (const item of manifest[key]) {
+          if (typeof item !== 'string') { errors.push(`${key} 包含非字符串路径`); continue; }
           const target = resolve(pluginDir, item);
-          if (!contained(pluginDir, target) || !existsSync(target)) errors.push(`${key} 资源无效：${item}`);
+          if (!(await realContained(pluginDir, target))) errors.push(`${key} 资源无效或逃逸：${item}`);
         }
+      }
+      if (manifest.entry !== undefined) {
+        const target = resolve(pluginDir, manifest.entry);
+        if (typeof manifest.entry !== 'string' || !(await realContained(pluginDir, target))) errors.push('entry 路径无效或逃逸');
+      }
+      if (typeof manifest.mcpServers === 'string') {
+        const target = resolve(pluginDir, manifest.mcpServers);
+        if (!(await realContained(pluginDir, target))) errors.push('mcpServers 声明路径无效或逃逸');
       }
       if (byId.has(manifest.id)) { warnings.push(`${manifest.id}: 重复插件，保留 project 优先项`); continue; }
       byId.set(manifest.id, {
@@ -126,12 +181,16 @@ export async function listInstalled(userDir, projectDir) {
 
 export async function inspectRepository(repo, subpath = null, branch = null) {
   if (!REPO_RE.test(repo)) throw new Error('仓库必须为 owner/repo');
-  const target = subpath ? `${repo}/tree/${branch ?? 'HEAD'}/${subpath}` : repo;
+  const safeSubpath = normalizeSubpath(subpath);
+  const safeBranch = normalizeBranch(branch);
+  const target = safeSubpath ? `${repo}/tree/${safeBranch ?? 'HEAD'}/${safeSubpath}` : repo;
+  await mkdir(storageRoot(), { recursive: true, mode: 0o700 });
   const temp = await mkdtemp(join(storageRoot(), 'market-probe-'));
   try {
-    await execFileAsync('git', ['clone', '--depth', '1', '--filter=blob:none', '--sparse', ...(branch ? ['--branch', branch] : []), `https://github.com/${repo}.git`, temp], { timeout: 30000, maxBuffer: 1024 * 1024 });
-    await execFileAsync('git', ['-C', temp, 'sparse-checkout', 'set', subpath ?? '.'], { timeout: 30000, maxBuffer: 1024 * 1024 });
-    const root = subpath ? join(temp, subpath) : temp;
+    await execFileAsync('git', ['clone', '--depth', '1', '--filter=blob:none', '--sparse', ...(safeBranch ? ['--branch', safeBranch] : []), `https://github.com/${repo}.git`, temp], { timeout: 30000, maxBuffer: 1024 * 1024 });
+    await execFileAsync('git', ['-C', temp, 'sparse-checkout', 'set', '--', safeSubpath ?? '.'], { timeout: 30000, maxBuffer: 1024 * 1024 });
+    const root = safeSubpath ? resolve(temp, safeSubpath) : temp;
+    if (!(await realContained(temp, root))) throw new Error('插件 subpath 逃逸克隆目录');
     const candidates = [join(root, 'step.plugin.json'), join(root, '.claude-plugin', 'plugin.json')];
     for (const candidate of candidates) {
       try {
@@ -163,15 +222,19 @@ export async function installFromMarketplace({ name, marketplace, pluginsDir }, 
     if (found) { entry = { ...found, root, marketplace: market.name }; break; }
   }
   if (!entry) throw new Error(`本地市场未找到插件 ${name}${marketplace ? `@${marketplace}` : ''}`);
-  if (entry.source && typeof entry.source === 'object') throw new Error('该插件来自远程 source，Step Code 当前只能安装本地市场条目');
+  if (entry.source !== undefined && typeof entry.source !== 'string') throw new Error('该插件来自远程 source，Step Code 当前只能安装本地市场条目');
   const source = resolve(entry.root, entry.source ?? join('plugins', name));
-  if (!contained(entry.root, source)) throw new Error('插件 source 逃逸市场目录');
+  if (!contained(entry.root, source) || !(await realContained(entry.root, source))) throw new Error('插件 source 逃逸市场目录');
+  const sourceInfo = await stat(source);
+  if (!sourceInfo.isDirectory()) throw new Error('插件 source 必须是目录');
+  await assertNoEscapingSymlinks(source);
   const installedBefore = await listInstalled(pluginsDir);
   if (installedBefore.plugins.some((plugin) => plugin.id === name)) throw new Error(`插件已安装：${name}`);
   await mkdir(pluginsDir, { recursive: true, mode: 0o700 });
-  const target = resolve(pluginsDir, name);
-  if (!contained(pluginsDir, target)) throw new Error('插件目标路径非法');
-  try { await stat(target); throw new Error(`插件已安装：${target}`); } catch (error) { if (error.message.startsWith('插件已安装')) throw error; }
+  const pluginsRoot = await realpath(pluginsDir);
+  const target = resolve(pluginsRoot, name);
+  if (dirname(target) !== pluginsRoot) throw new Error('插件目标路径非法');
+  try { await lstat(target); throw new Error(`插件已安装：${target}`); } catch (error) { if (error.message.startsWith('插件已安装')) throw error; }
   try {
     await cp(source, target, { recursive: true, force: false, errorOnExist: true, verbatimSymlinks: true });
     const installed = await listInstalled(pluginsDir);
@@ -184,8 +247,9 @@ export async function installFromMarketplace({ name, marketplace, pluginsDir }, 
 
 export async function uninstall(name, pluginsDir) {
   if (!safeId(name)) throw new Error('插件名称非法');
-  const target = resolve(pluginsDir, name);
-  if (!contained(pluginsDir, target) || dirname(target) !== resolve(pluginsDir)) throw new Error('插件目标路径非法');
+  const pluginsRoot = await realpath(pluginsDir);
+  const target = resolve(pluginsRoot, name);
+  if (dirname(target) !== pluginsRoot) throw new Error('插件目标路径非法');
   await rm(target, { recursive: true, force: true });
   return { removedPath: target, restartRequired: true };
 }
@@ -208,7 +272,9 @@ export async function createBackup(pluginsDir, env = process.env) {
 
 export async function restoreBackup(path, pluginsDir, env = process.env) {
   const resolved = resolve(path);
-  if (!contained(marketPaths(env).backups, resolved)) throw new Error('备份路径必须位于插件市场备份目录');
+  if (!contained(marketPaths(env).backups, resolved) || !(await realContained(marketPaths(env).backups, resolved))) throw new Error('备份路径必须位于插件市场备份目录');
+  const info = await stat(resolved);
+  if (!info.isFile() || info.size > 2 * 1024 * 1024) throw new Error('备份文件无效或超过 2 MB 上限');
   const document = JSON.parse(await readFile(resolved, 'utf8'));
   if (document?.format !== 'step-plugin-market-backup' || document.version !== 1 || !Array.isArray(document.plugins)) throw new Error('备份格式无效');
   const current = await loadState(env);

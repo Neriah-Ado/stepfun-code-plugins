@@ -136,3 +136,15 @@ versions:
     acceptance:
       - "macOS CI 与 doctor 诊断通过"
     risks: []
+  - version: "1.3.5"
+    type: patch
+    theme: PR 评论输出有界化
+    status: done
+    notes: "结构化评论与文本统一受字节预算约束，并限制单条长度与返回条数。"
+    tasks:
+      - id: CF-135-1
+        title: "修复 PR 评论结构化结果无界返回"
+        done: true
+    acceptance:
+      - "超大评论集返回 truncated=true 且输出不超过预算"
+    risks: []

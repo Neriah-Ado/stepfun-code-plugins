@@ -4,10 +4,11 @@
  * 零依赖：node tests/validate.mjs
  * 环境变量 GIT_BIN 可指定 git 可执行文件（默认 "git"）。
  */
-import { readFileSync, existsSync, statSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
-import { join, dirname, relative } from 'node:path';
+import { readFileSync, existsSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { inspectPluginManifest } from '../scripts/lib/plugin-manifest.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0;
@@ -26,34 +27,14 @@ for (const p of roadmap.plugins) {
 }
 
 // ---------- 2. 插件清单门禁（G2） ----------
-const SAFE_ID = /^[a-z0-9][a-z0-9._-]*$/;
-const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
-const FORBIDDEN_KEYS = ['entry', 'hooks', 'lspServers'];
-
 for (const p of roadmap.plugins) {
   const dir = join(ROOT, p.spec, '..');
   const manifestPath = join(dir, 'step.plugin.json');
-  if (!existsSync(manifestPath)) continue; // 未开发的插件只有 plugin.yaml
+  if (!existsSync(manifestPath)) continue; // 市场桥接元项目只有 plugin.yaml
   const tag = `manifest/${p.id}`;
-
-  const raw = readFileSync(manifestPath, 'utf8');
-  check(statSync(manifestPath).size < 512 * 1024, `${tag} <512KB`);
-  let m;
-  try {
-    m = JSON.parse(raw);
-  } catch (e) {
-    bad(`${tag} JSON 合法`, e.message);
-    continue;
-  }
-  check(SAFE_ID.test(m.id ?? ''), `${tag} id 安全名`, String(m.id));
-  check(m.id === p.id, `${tag} id 与 roadmap 一致`, `${m.id} vs ${p.id}`);
-  check(SEMVER.test(m.version ?? ''), `${tag} version 语义化`, String(m.version));
-  for (const k of FORBIDDEN_KEYS) {
-    check(!(k in m), `${tag} 不含禁止字段 ${k}`);
-  }
-  for (const rel of [...(m.commands ?? []), ...(m.skills ?? []), ...(m.agents ?? [])]) {
-    check(existsSync(join(dir, rel)), `${tag} 资源存在 ${rel}`);
-  }
+  const { manifest, errors } = inspectPluginManifest(dir);
+  check(errors.length === 0, `${tag} 符合 Step Code 官方清单规范`, errors.join('；'));
+  check(manifest?.id === p.id, `${tag} id 与 roadmap 一致`, `${manifest?.id} vs ${p.id}`);
   check(existsSync(join(dir, 'README.md')), `${tag} README 存在（G5）`);
   check(existsSync(join(dir, 'CHANGELOG.md')), `${tag} CHANGELOG 存在（G5）`);
 }

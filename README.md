@@ -114,6 +114,12 @@ node scripts/doctor.mjs
 | v1.2.0 | 自动化与可视化 / Automation & Visualization | [v1.2.0](./docs/releases/v1.2.0.md) |
 | v1.3.0 | 深水区与收官 / Deep Water & Wrap-up | [v1.3.0](./docs/releases/v1.3.0.md) |
 | v1.4.0 | 官方规格复核与安全加固 / Spec Audit & Security Hardening | [v1.4.0](./docs/releases/v1.4.0.md) |
+| step-plugin-market v1.0.1 | 路径与符号链接安全加固 / Path and Symlink Hardening | [发布说明](./docs/releases/step-plugin-market-v1.0.1.md) |
+| step-sec-scan v1.3.5 | 多密钥命中修复 / Multi-secret Detection Fix | [发布说明](./docs/releases/step-sec-scan-v1.3.5.md) |
+| step-api-forge v1.3.4 | OpenAPI 容错修复 / OpenAPI Robustness Fixes | [发布说明](./docs/releases/step-api-forge-v1.3.4.md) |
+| step-db-insight v1.3.5 | 只读边界加固 / Read-only Boundary Hardening | [发布说明](./docs/releases/step-db-insight-v1.3.5.md) |
+| step-ci-fixer v1.3.5 | PR 评论输出有界化 / Bounded PR Comment Output | [发布说明](./docs/releases/step-ci-fixer-v1.3.5.md) |
+| step-token-meter v1.3.3 | CSV 与遍历安全加固 / CSV and Traversal Hardening | [发布说明](./docs/releases/step-token-meter-v1.3.3.md) |
 | step-context-archive v1.0.0 | 首个社区贡献插件发布 / First Community Plugin Release | [发布说明](./docs/releases/step-context-archive-v1.0.0.md) |
 | step-matlab-plot v1.0.8 | 稳定性与资源治理加固 / Stability & Resource Hardening | [发布说明](./docs/releases/step-matlab-plot-v1.0.8.md) |
 | step-qwenwork-proxy v1.0.0 | QwenWork 别名反代 / QwenWork Alias Proxy | [发布说明](./docs/releases/step-qwenwork-proxy-v1.0.0.md) |

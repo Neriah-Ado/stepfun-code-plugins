@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.10-blue" alt="Version 1.0.10">
+  <img src="https://img.shields.io/badge/version-1.1.0-blue" alt="Version 1.1.0">
   <a href="https://github.com/Neriah-Ado/stepfun-code-plugins/releases"><img src="https://img.shields.io/github/v/release/Neriah-Ado/stepfun-code-plugins?label=release" alt="Release"></a>
   <img src="https://img.shields.io/badge/MATLAB-R2019a%2B-orange" alt="MATLAB R2019a+">
   <img src="https://img.shields.io/badge/Node.js-18%2B-green" alt="Node.js 18+">
@@ -14,7 +14,7 @@
   为 <a href="https://github.com/stepfun-ai/Step-Code">Step Code</a> 提供 MATLAB 绘图、批量导出与视觉读回能力。
 </p>
 
-Step MATLAB Plot 把结构化图表规格编译为 MATLAB 脚本，通过本机 MATLAB 执行并导出出版级图片。插件采用零依赖 Node.js MCP（Model Context Protocol）server，支持持久化 MATLAB 会话、16 类图形、5 种导出格式和图片读回验证。
+Step MATLAB Plot 把结构化图表规格编译为 MATLAB 脚本，通过本机 MATLAB 执行并导出出版级图片；也能把 Prompt 生成的代码写入独立 `.m` 文件、打开 MATLAB 编辑器，并在确认后预检和执行。插件采用零依赖 Node.js MCP（Model Context Protocol）server，支持持久化 MATLAB 会话、16 类图形、5 种导出格式和图片读回验证。
 
 ## 功能
 
@@ -24,6 +24,7 @@ Step MATLAB Plot 把结构化图表规格编译为 MATLAB 脚本，通过本机 
 - Code Analyzer 预检、结构化错误分类和产物新鲜度校验。
 - `matlab_figure_read` 支持图片读回，便于检查坐标轴、标签、图例和配色。
 - `matlab_run` 执行自定义 MATLAB 代码，默认 dry-run，确认后执行。
+- `matlab_write_code` 将 Prompt 代码写入 `programs/*.m` 并打开 MATLAB 编辑器，支持 Code Analyzer 预检、确认后一次性执行和 SHA-256 校验。
 
 ## 环境要求
 
@@ -51,6 +52,14 @@ Step MATLAB Plot 把结构化图表规格编译为 MATLAB 脚本，通过本机 
 
 手动调用时，先把 [`examples/line-demo.json`](examples/line-demo.json) 的内容作为 `spec` 传给 `matlab_plot`，并设置 `dryRun: true`。确认生成的脚本后，去掉 `dryRun` 正式出图，再调用 `matlab_figure_read` 做视觉检查。
 
+## Prompt 编写 MATLAB 程序
+
+直接描述需求，例如：
+
+> 请在 MATLAB 中写一个脚本：生成 1 到 10 的平方，绘制曲线，并把结果保存为 CSV。先打开编辑器让我确认，暂时不要运行。
+
+Agent 会生成完整代码并调用 `matlab_write_code`。代码默认写入 `<输出目录>/programs/<name>.m`，同名自动追加 `-2`，Windows 通过 `winopen` 在 MATLAB 编辑器中打开。只有显式传 `run: true` 且 `confirm: true` 才执行；执行前运行 Code Analyzer，语法错误在 `preflight` 阶段阻止，运行期错误返回 `runtime` 诊断。
+
 ## MCP 工具
 
 | 工具 | 说明 |
@@ -60,6 +69,7 @@ Step MATLAB Plot 把结构化图表规格编译为 MATLAB 脚本，通过本机 
 | `matlab_plot` | 按 spec 生成图表并导出；`dryRun: true` 只返回脚本 |
 | `matlab_plot_many` | 批量绘图，单批最多 20 张 |
 | `matlab_run` | 执行任意 MATLAB 代码；默认 dry-run，`confirm: true` 才执行 |
+| `matlab_write_code` | 写入 `.m` 并打开编辑器；可选预检与确认后一次性执行，返回哈希和诊断 |
 | `matlab_figure_ls` | 列出输出目录中的图表 |
 | `matlab_figure_read` | 读回 png/jpg/svg 图片，用于视觉验证 |
 
@@ -78,8 +88,8 @@ Step MATLAB Plot 把结构化图表规格编译为 MATLAB 脚本，通过本机 
 
 ## 安全边界
 
-- 任意 MATLAB 代码等同本机代码执行。`matlab_run` 默认只预览，`confirm: true` 才执行。
-- 用户代码不进入绘图持久会话，避免变量、路径和图窗污染。
+- 任意 MATLAB 代码等同本机代码执行。`matlab_run` 默认只预览，`confirm: true` 才执行；`matlab_write_code` 默认只写入并打开编辑器，`run: true` 仍必须 `confirm: true`。
+- 用户代码不进入绘图持久会话，避免变量、路径和图窗污染；执行前后校验 SHA-256，缺少结构化 RESULT 时不报告成功。
 - `figures/.session/` 属于本地信任边界；多用户或不可信进程可写的输出目录不应启用会话模式。
 - MCP server 使用 stdio JSON-RPC，不监听网络端口；安全边界是启动它的 Step Code 进程。
 
@@ -92,6 +102,7 @@ node --test server/lib.test.mjs
 node server/smoke.mjs
 node server/real-check.mjs line
 node server/real-optimization-check.mjs
+node server/program-real-check.mjs
 ```
 
 无 MATLAB 环境时，可通过 fake 缝验证完整协议：

@@ -174,7 +174,25 @@ function oneShot(payload) {
     if (process.env.FAKE_MATLAB_FAIL === '1') {
       emit({ ok: false, error: 'fake failure: 模拟 MATLAB 执行报错', identifier: 'MATLAB:fakeFail' }, 1);
     }
-    const header = readFileSync(scriptPath, 'utf8').split('\n')[0];
+    const content = readFileSync(scriptPath, 'utf8');
+    const header = content.split('\n')[0];
+    if (header === '% stepcode-matlab-program-runner') {
+      const programM = /scpProgramPath = '((?:[^']|'')+)';/.exec(content);
+      const programPath = programM ? programM[1].replace(/''/g, "'") : null;
+      const runRequested = /scpRunRequested = true;/.test(content);
+      const openEditor = /scpOpenEditor = true;/.test(content);
+      if (!programPath || !existsSync(programPath)) {
+        emit({ ok: false, type: 'fake', phase: 'preflight', error: `fake: 程序文件不存在 ${programPath}`, analyzerIssueCount: 0, output: '' }, 1);
+      }
+      emit({
+        ok: true,
+        type: 'fake',
+        phase: runRequested ? 'completed' : (openEditor ? 'editor-opened' : 'written'),
+        program: programPath,
+        analyzerIssueCount: 0,
+        output: runRequested ? '[fake-matlab] program executed\n' : '',
+      });
+    }
     const outM = /\bout=(\S+)/.exec(header);
     const fmtM = /\bfmt=(\S+)/.exec(header);
     const nameM = /\bname=(\S+)/.exec(header);

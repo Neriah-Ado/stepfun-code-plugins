@@ -10,6 +10,9 @@ export {
   ensureDir, scriptDir, scriptPathFor, listFigures, readFigure, readFigureAsync, mimeFor,
 } from './figures.mjs';
 export {
+  programDir, assertProgramName, writeProgram, verifyProgramFile, buildProgramRunner, parseAnalyzerLine,
+} from './program.mjs';
+export {
   execInSession, stopSession, sessionStatus, resetSessions, stopAllSessionsSync,
 } from './session.mjs';
 export {

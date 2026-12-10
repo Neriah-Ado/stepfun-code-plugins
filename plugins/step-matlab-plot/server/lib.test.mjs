@@ -14,6 +14,7 @@ import {
   stopSession, sessionStatus,
   assertFigureName, assertFormat, matlabStr, toNumVector, toNumMatrix, toStrVector,
   resolveDataFile, resolveOutDir, scriptPathFor,
+  assertProgramName, writeProgram, verifyProgramFile, buildProgramRunner, parseAnalyzerLine,
 } from './lib.mjs';
 import { countInlineNumbers } from './validate.mjs';
 import { MAX_CAPTURE_BYTES } from './exec.mjs';
@@ -76,6 +77,92 @@ test('resolveOutDir：相对路径拒绝，缺省回落', () => {
   assert.equal(resolveOutDir({ MATLAB_MATE_OUTDIR: 'rel/dir' }, '/fallback').ok, false);
   assert.equal(resolveOutDir({ MATLAB_MATE_OUTDIR: 'D:\\abs' }, '/fallback').value, 'D:\\abs');
   assert.equal(resolveOutDir({}, '/fallback').value, '/fallback');
+});
+
+// ---------- Prompt 程序写入 ----------
+test('assertProgramName：合法名/扩展名/穿越/保留设备名', () => {
+  assert.equal(assertProgramName('demo').value, 'demo');
+  assert.equal(assertProgramName('demo.m').value, 'demo');
+  assert.equal(assertProgramName('a.b-c_1').value, 'a.b-c_1');
+  for (const bad of ['../evil', '-flag', 'a/b', 'a\\b', '', 'CON', 'nul.m', 'a'.repeat(200)]) {
+    assert.equal(assertProgramName(bad).ok, false, `name=${bad} 应被拒`);
+  }
+});
+
+test('writeProgram：回读哈希、默认防覆盖与显式覆盖', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mp-program-'));
+  const code = "x = 1:3;\ndisp(sum(x));\n";
+  const first = writeProgram(dir, 'demo', code);
+  assert.equal(first.ok, true, first.reason);
+  assert.equal(first.name, 'demo.m');
+  assert.equal(first.bytes, Buffer.byteLength(code));
+  assert.match(first.sha256, /^[a-f0-9]{64}$/);
+  assert.equal(readFileSync(first.file, 'utf8'), code);
+  assert.equal(verifyProgramFile(first.file, first.sha256).ok, true);
+  assert.equal(verifyProgramFile(first.file, '0'.repeat(64)).ok, false);
+
+  const second = writeProgram(dir, 'demo.m', 'disp(2);');
+  assert.equal(second.ok, true, second.reason);
+  assert.equal(second.name, 'demo-2.m');
+  assert.equal(second.overwritten, false);
+
+  const replaced = writeProgram(dir, 'demo', 'disp(3);', { overwrite: true });
+  assert.equal(replaced.ok, true, replaced.reason);
+  assert.equal(replaced.overwritten, true);
+  assert.equal(readFileSync(replaced.file, 'utf8'), 'disp(3);');
+});
+
+test('writeProgram：拒绝空代码、NUL 与超限代码', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mp-program-bad-'));
+  assert.equal(writeProgram(dir, 'x', '   ').ok, false);
+  assert.equal(writeProgram(dir, 'x', 'disp(1);\0').ok, false);
+  assert.equal(writeProgram(dir, 'x', 'a'.repeat(200001)).ok, false);
+});
+
+test('buildProgramRunner：路径转义、编辑器/执行标记与结构化结果', () => {
+  const code = buildProgramRunner("C:/tmp/a'b/program.m", { openEditor: true, run: true });
+  assert.match(code, /^% stepcode-matlab-program-runner/);
+  assert.match(code, /scpProgramPath = 'C:\/tmp\/a''b\/program.m';/);
+  assert.match(code, /scpOpenEditor = true;/);
+  assert.match(code, /scpRunRequested = true;/);
+  assert.match(code, /winopen\(scpProgramPath\)/);
+  assert.match(code, /checkcode\(scpProgramPath, '-id'\)/);
+  assert.match(code, /STEPCODE_MATLAB_RESULT/);
+  assert.doesNotMatch(code, /exit\(/);
+});
+
+test('parseAnalyzerLine：提取末行 JSON 并容忍坏行', () => {
+  assert.deepEqual(parseAnalyzerLine('noise\nSTEPCODE_MATLAB_ANALYZER:[{"id":"SYN","line":1}]'), [{ id: 'SYN', line: 1 }]);
+  assert.deepEqual(parseAnalyzerLine('STEPCODE_MATLAB_ANALYZER:{bad json'), []);
+  assert.deepEqual(parseAnalyzerLine('nothing'), []);
+});
+
+test('fake 缝：程序写入→打开/执行 runner→哈希保持一致', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mp-program-fake-'));
+  const written = writeProgram(dir, 'fake_program', 'disp(14);');
+  assert.equal(written.ok, true, written.reason);
+  const runner = scriptPathFor(dir, 'program-run-fake-test');
+  writeFileSync(runner, buildProgramRunner(written.file, { openEditor: true, run: true }), 'utf8');
+  const run = await runScript(runner, { timeoutMs: 30000 });
+  assert.equal(run.exitCode, 0, JSON.stringify(run));
+  assert.equal(run.result?.ok, true);
+  assert.equal(run.result?.phase, 'completed');
+  assert.equal(verifyProgramFile(written.file, written.sha256).ok, true);
+});
+
+test('fake 缝：程序执行失败返回结构化错误', async () => {
+  process.env.FAKE_MATLAB_FAIL = '1';
+  try {
+    const dir = mkdtempSync(join(tmpdir(), 'mp-program-fail-'));
+    const written = writeProgram(dir, 'fake_fail', "error('intentional');");
+    const runner = scriptPathFor(dir, 'program-run-fake-fail');
+    writeFileSync(runner, buildProgramRunner(written.file, { openEditor: false, run: true }), 'utf8');
+    const run = await runScript(runner, { timeoutMs: 30000 });
+    assert.equal(run.exitCode, 1);
+    assert.equal(run.result?.ok, false);
+  } finally {
+    delete process.env.FAKE_MATLAB_FAIL;
+  }
 });
 
 // ---------- 代码生成 ----------

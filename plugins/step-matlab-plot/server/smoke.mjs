@@ -69,8 +69,8 @@ try {
 
   const list = await rpc('tools/list', {});
   const names = (list.result?.tools ?? []).map((t) => t.name);
-  const EXPECTED = ['matlab_env', 'matlab_plot_types', 'matlab_plot', 'matlab_plot_many', 'matlab_run', 'matlab_figure_ls', 'matlab_figure_read'];
-  check('tools/list 含 7 个工具', names.length === 7 && EXPECTED.every((n) => names.includes(n)), names.join(','));
+  const EXPECTED = ['matlab_env', 'matlab_plot_types', 'matlab_plot', 'matlab_plot_many', 'matlab_run', 'matlab_write_code', 'matlab_figure_ls', 'matlab_figure_read'];
+  check('tools/list 含 8 个工具', names.length === 8 && EXPECTED.every((n) => names.includes(n)), names.join(','));
 
   const types = await rpc('tools/call', { name: 'matlab_plot_types', arguments: {} });
   const typesJson = JSON.parse(types.result.content[0].text);
@@ -127,6 +127,32 @@ try {
   const runOk = await rpc('tools/call', { name: 'matlab_run', arguments: { code: "disp('hello from matlab')", confirm: true } });
   const runOkJson = JSON.parse(runOk.result.content[0].text);
   check('matlab_run confirm 后执行', runOkJson.exitCode === 0, JSON.stringify(runOkJson).slice(0, 300));
+
+  const programBase = `smoke-program-${process.pid}-${Date.now()}`;
+  const writePending = await rpc('tools/call', {
+    name: 'matlab_write_code',
+    arguments: { code: 'x = 1:3; disp(sum(x));', name: programBase, openEditor: false, run: true },
+  });
+  const writePendingJson = JSON.parse(writePending.result.content[0].text);
+  check('matlab_write_code 未确认不执行', writePendingJson.ok === true && writePendingJson.executed === false && writePendingJson.requiresConfirmation === true, JSON.stringify(writePendingJson).slice(0, 300));
+
+  const writeEditor = await rpc('tools/call', {
+    name: 'matlab_write_code',
+    arguments: { code: 'disp(2);', name: programBase, openEditor: true, run: false },
+  });
+  const writeEditorJson = JSON.parse(writeEditor.result.content[0].text);
+  check('matlab_write_code 写入并打开编辑器', writeEditorJson.ok === true && writeEditorJson.editorOpened === true && writeEditorJson.name === `${programBase}-2.m`, JSON.stringify(writeEditorJson).slice(0, 300));
+
+  const writeRun = await rpc('tools/call', {
+    name: 'matlab_write_code',
+    arguments: { code: 'disp(14);', name: programBase, openEditor: false, run: true, confirm: true },
+  });
+  const writeRunJson = JSON.parse(writeRun.result.content[0].text);
+  check('matlab_write_code 确认后执行', writeRunJson.ok === true && writeRunJson.executed === true && writeRunJson.phase === 'completed', JSON.stringify(writeRunJson).slice(0, 300));
+
+  const writeBad = await rpc('tools/call', { name: 'matlab_write_code', arguments: { code: 'disp(1);', name: '../evil', openEditor: false } });
+  const writeBadJson = JSON.parse(writeBad.result.content[0].text);
+  check('matlab_write_code 非法程序名被拒', writeBadJson.error === 'invalid-program', JSON.stringify(writeBadJson).slice(0, 200));
 
   const ls = await rpc('tools/call', { name: 'matlab_figure_ls', arguments: {} });
   const lsJson = JSON.parse(ls.result.content[0].text);

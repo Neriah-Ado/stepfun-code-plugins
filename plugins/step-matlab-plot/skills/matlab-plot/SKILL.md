@@ -1,23 +1,31 @@
 ---
 name: matlab-plot
-description: MATLAB 画图方法论：结构化规格生成出版级图表、任意代码执行的安全闸、常见报错归因与导出格式选择。涉及 MATLAB 绘图、数据可视化、figures 目录管理时使用。
+description: MATLAB 画图与程序编写方法论：结构化规格生成出版级图表、Prompt 代码写入 MATLAB 编辑器、Code Analyzer 预检、确认后执行、结果与哈希校验。涉及 MATLAB 绘图、数据可视化、程序编写或 figures 目录管理时使用。
 ---
 
-# matlab-plot — MATLAB 画图方法论
+# matlab-plot — MATLAB 画图与程序编写方法论
 
-工具：MCP server `step-matlab-plot`（matlab_env / matlab_plot_types / matlab_plot / matlab_plot_many / matlab_run / matlab_figure_ls / matlab_figure_read）。
+工具：MCP server `step-matlab-plot`（matlab_env / matlab_plot_types / matlab_plot / matlab_plot_many / matlab_run / matlab_write_code / matlab_figure_ls / matlab_figure_read）。
 
 ## 危险操作确认（G3 红线）
 
 <!-- DANGEROUS-OPS-START -->
 ```json
 {
-  "dangerous": ["matlab_run", "system(", "delete(", "eval("],
-  "rule": "matlab_run 默认 dry-run 只预览代码；confirm: true 才执行。任意 MATLAB 代码等同本机代码执行，执行前必须人工审阅代码全文",
-  "context": "matlab_plot 非 dryRun 时会落盘并执行由 spec 编译出的 MATLAB 脚本（spec 全数据化、无用户代码注入面）；调试/批量场景才用 matlab_run，且不得在循环里批量 confirm"
+  "dangerous": ["matlab_run", "matlab_write_code(run=true)", "system(", "delete(", "eval("],
+  "rule": "matlab_run 默认 dry-run；matlab_write_code 默认只写入并打开编辑器。任意 MATLAB 代码只有 confirm: true 才可执行，执行前必须人工审阅代码全文",
+  "context": "matlab_plot 非 dryRun 时会落盘并执行由 spec 编译出的 MATLAB 脚本（spec 全数据化、无用户代码注入面）；matlab_write_code 用于 Prompt 生成程序，run=true 仍必须 confirm=true，且不得在循环里批量 confirm"
 }
 ```
 <!-- DANGEROUS-OPS-END -->
+
+## Prompt 写程序流程（需求 → `.m` → 编辑器 → 预检/执行）
+
+1. 把用户需求转成完整 MATLAB 脚本或函数代码；先用 `matlab_env` 确认 MATLAB 可用。
+2. 调用 `matlab_write_code`，传 `code`、`name`、`openEditor: true`、`run: false`。工具把代码写入 `<outDir>/programs/<name>.m`，Windows 用 `winopen` 打开 MATLAB 编辑器，并返回路径、字节数和 SHA-256。
+3. 向用户展示代码要点和文件路径，等待审阅。不要因为用户说“写代码”就自动执行。
+4. 用户明确确认运行后，重新调用 `matlab_write_code`（同名默认生成 `-2`，避免覆盖已审阅版本），传 `run: true`、`confirm: true`。Code Analyzer 语法错误会在 `preflight` 阶段阻止执行；运行期错误返回 `runtime` 诊断。
+5. 只有结果 `ok: true`、`phase: completed` 且哈希校验通过时才报告运行成功；`analyzerIssues` 非空要如实说明。用户程序始终走一次性 MATLAB 进程，不进入绘图持久会话。
 
 ## 标准流程（规格 → 出图 → 视觉验证）
 

@@ -1,11 +1,11 @@
 ---
-description: 用 MATLAB 画一张图：给定数据与图形类型，生成出版级图表（png/pdf/svg/jpg/fig）并读回做视觉验证
+description: 用 MATLAB 画图或编写程序：生成图表并视觉验证，或把 Prompt 代码写入 .m、打开编辑器、预检并在确认后执行
 argument-hint: [图形类型] [数据描述]
 ---
 
 # /matlab-plot — MATLAB 出图命令
 
-按以下步骤执行（详见 skill `matlab-plot`）：
+按以下步骤执行（详见 skill `matlab-plot`）。如果用户要求编写 MATLAB 程序而不是画图，直接跳到「用户要求编写 MATLAB 程序时」。
 
 1. **探测环境**：调用 `matlab_env`。若 `available: false`，把返回的安装指引原样转达用户并停止，不要尝试其他画图路径。
 2. **选型**：调用 `matlab_plot_types`，结合用户数据特征选图形类型：
@@ -18,9 +18,16 @@ argument-hint: [图形类型] [数据描述]
 5. **视觉验证**：调用 `matlab_figure_read` 读回图片**亲眼检查**（轴范围、标签、图例、中文、配色），不达标则改 spec 重画。
 6. **汇报**：给出图表绝对路径、格式、字节数、规格摘要。
 
+## 用户要求编写 MATLAB 程序时
+
+1. 生成完整 `.m` 代码并调用 `matlab_write_code`：`openEditor: true`、`run: false`。
+2. 汇报程序文件路径、SHA-256 和代码要点，等待用户审阅。
+3. 用户确认运行后，再调用 `matlab_write_code`：`run: true`、`confirm: true`。
+4. 检查 `ok`、`phase`、`analyzerIssues` 和哈希校验结果；`preflight`/`runtime` 失败必须如实报告，不得只凭退出码宣称成功。
+
 ## 红线
 
-- `matlab_run`（任意 MATLAB 代码）**不在本命令流程内**；用户明确要求执行自定义 MATLAB 代码时，先 dry-run 展示代码全文，用户确认后才可 `confirm: true`。
+- `matlab_run`（任意 MATLAB 代码）**不在绘图流程内**；用户明确要求执行自定义 MATLAB 代码时，先 dry-run 展示代码全文，用户确认后才可 `confirm: true`。`matlab_write_code` 默认只写入并打开编辑器，`run: true` 仍必须 `confirm: true`。
 - 不修改用户既有图表：同名自动追加 `-2` 后缀；用户要求覆盖时才传 `overwrite: true`。
 - 输出目录默认 `<插件>/figures`，可用 `MATLAB_MATE_OUTDIR`（绝对路径）覆盖。
 

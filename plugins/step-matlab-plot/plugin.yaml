@@ -1,6 +1,6 @@
 id: step-matlab-plot
 name: Step MATLAB Plot
-description: "MATLAB 画图插件：结构化规格生成出版级图表（16 类图形，导出 png/pdf/svg/jpg/fig），持久化会话复用 MATLAB，任意 MATLAB 代码默认 dry-run、confirm 后执行"
+description: "MATLAB 画图与程序编写插件：16 类图表导出、持久会话、Prompt 代码写入 .m 并打开编辑器、Code Analyzer 预检、确认后一次性执行与哈希校验"
 form: hybrid
 priority: P2
 effort: M
@@ -13,6 +13,28 @@ verify:
   - "会话相对一次性提速 ≥50%（实测 93.4%）"
   - "5+5+5 个子代理并行验证发现的问题全部修复并回归通过"
 versions:
+  - version: "1.1.0"
+    type: minor
+    theme: Prompt 代码写入 MATLAB 编辑器与可靠执行
+    status: done
+    notes: "新增 matlab_write_code：安全写入 programs/*.m、Windows winopen 打开编辑器、Code Analyzer 预检、confirm 后一次性执行、SHA-256 回读/执行后校验；保留 1.0.10 的 macOS 与并发/资源治理改进。"
+    tasks:
+      - id: MP-110-1
+        title: "实现程序文件写入、编辑器打开与一次性执行"
+        done: true
+      - id: MP-110-2
+        title: "增加 Code Analyzer、结构化 RESULT 与哈希校验"
+        done: true
+      - id: MP-110-3
+        title: "补充程序写入单测、MCP 冒烟与真机专项"
+        done: true
+    acceptance:
+      - "matlab_write_code 默认只写入并打开编辑器，run=true 必须 confirm=true"
+      - "语法错误 preflight 阻止、运行期错误 runtime 返回、缺失 RESULT 不报成功"
+      - "程序写入相关单测、fake 冒烟与真机专项通过"
+    risks:
+      - "Code Analyzer 不能证明任意程序逻辑正确；运行期错误需根据诊断修复"
+      - "非 Windows 无桌面环境可能无法打开编辑器，但程序文件仍已写入"
   - version: "1.0.8"
     type: patch
     theme: 残余数据正确性与并发问题修正

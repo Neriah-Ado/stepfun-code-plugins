@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * step-matlab-plot MCP server v1.0.8（stdio JSON-RPC，零依赖；协议与 @modelcontextprotocol/sdk 兼容）。
- * 工具：matlab_env / matlab_plot_types / matlab_plot / matlab_plot_many / matlab_run / matlab_figure_ls / matlab_figure_read。
+ * step-matlab-plot MCP server v1.1.0（stdio JSON-RPC，零依赖；协议与 @modelcontextprotocol/sdk 兼容）。
+ * 工具：matlab_env / matlab_plot_types / matlab_plot / matlab_plot_many / matlab_run / matlab_write_code / matlab_figure_ls / matlab_figure_read。
  * 安全：matlab_run 默认 dry-run，confirm=true 才执行（G3）；图表名/路径白名单（C-05）；
  *       长输出尾截断（C5）；MATLAB 缺失给安装指引。
  * 环境变量：MATLAB_MATE_BIN / MATLAB_MATE_ROOT / MATLAB_MATE_OUTDIR / MATLAB_MATE_FAKE（测试缝）。
  */
 import { createInterface } from 'node:readline';
+import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync, statSync, openSync, readSync, closeSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +16,7 @@ import {
   INSTALL_GUIDANCE, matlabEnv, runScript, execScript, cleanupSidecars, readSidecar, classifyMatlabError,
   ensureDir, scriptPathFor, listFigures, readFigureAsync,
   resolveOutDir, isConfirmed, MAX_CODE_CHARS, resetSessions, stopAllSessionsSync,
-  assertFigureName,
+  assertFigureName, writeProgram, verifyProgramFile, buildProgramRunner, parseAnalyzerLine,
 } from './lib.mjs';
 const PLUGIN_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = JSON.parse(readFileSync(join(PLUGIN_DIR, 'step.plugin.json'), 'utf8')).version;
@@ -123,6 +124,23 @@ const TOOLS = [
       properties: {
         code: { type: 'string' },
         confirm: { type: 'boolean' },
+        timeoutMs: { type: 'number' },
+      },
+      required: ['code'],
+    },
+  },
+  {
+    name: 'matlab_write_code',
+    description: '把 Prompt 生成的 MATLAB 代码写入独立 .m 文件并打开 MATLAB 编辑器；可选 Code Analyzer 预检与确认后一次性执行，返回文件哈希、诊断和运行结果',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        code: { type: 'string', description: '完整 MATLAB 脚本或函数代码' },
+        name: { type: 'string', description: '程序名，默认 program；无需写 .m 后缀' },
+        openEditor: { type: 'boolean', default: true, description: 'Windows 用 winopen 打开 MATLAB 编辑器；其他平台用 edit' },
+        run: { type: 'boolean', default: false, description: '是否在 Code Analyzer 预检后一次性执行；需要 confirm=true' },
+        confirm: { type: 'boolean', description: '执行用户代码前必须为 true' },
+        overwrite: { type: 'boolean', default: false, description: '允许覆盖同名普通 .m 文件；默认自动追加 -2' },
         timeoutMs: { type: 'number' },
       },
       required: ['code'],
@@ -257,6 +275,72 @@ async function handleRun(args) {
   return payload;
 }
 
+/** Prompt → .m 文件 → MATLAB 编辑器 → 预检/一次性执行 → 哈希与结果校验。 */
+async function handleWriteCode(args) {
+  const out = outDirOrGuidance();
+  if (out.error) return out;
+  const code = typeof args?.code === 'string' ? args.code : '';
+  if (!code.trim()) return { error: 'missing-arg: code' };
+  if (code.length > MAX_CODE_CHARS) return { error: 'code-too-large', reason: `代码超过 ${MAX_CODE_CHARS} 字符上限` };
+
+  const written = writeProgram(out.dir, args?.name ?? 'program', code, { overwrite: args?.overwrite === true });
+  if (!written.ok) return { error: 'invalid-program', reason: written.reason };
+  const fileInfo = { file: written.file, name: written.name, bytes: written.bytes, sha256: written.sha256, overwritten: written.overwritten };
+  const openEditor = args?.openEditor !== false;
+  const runRequested = args?.run === true;
+  const execute = runRequested && isConfirmed(args?.confirm);
+
+  if (!openEditor && !execute) {
+    return { ok: true, ...fileInfo, written: true, editorOpened: false, executed: false, ...(runRequested ? { requiresConfirmation: true, message: '代码已写入；执行需要 confirm=true' } : {}) };
+  }
+
+  const runnerCode = buildProgramRunner(written.file, { openEditor, run: execute });
+  const runnerPath = scriptPathFor(out.dir, `program-run-${randomUUID()}`);
+  writeFileSync(runnerPath, runnerCode, 'utf8');
+  const run = await runScript(runnerPath, { timeoutMs: args?.timeoutMs });
+  if (run.error === 'matlab-not-found') return { error: 'matlab-not-found', ...fileInfo, written: true, guidance: run.guidance };
+  if (run.timedOut) return { error: 'timeout', ...fileInfo, written: true, script: runnerPath, message: run.message };
+
+  const analyzerIssues = parseAnalyzerLine(run.stdout);
+  const result = run.result;
+  const stdout = tailLines(run.stdout, 200);
+  const stderr = tailLines(run.stderr, 200);
+  if (!result) {
+    const cls = classifyMatlabError(`${run.stdout}\n${run.stderr}`);
+    return { error: 'matlab-error', ...fileInfo, written: true, script: runnerPath, exitCode: run.exitCode, pattern: cls.id, cause: cls.cause, action: cls.action, matlabError: 'MATLAB 未返回结构化 RESULT（可能执行了 exit/quit 或进程异常退出）', stdout: stdout.lines, stderr: stderr.lines };
+  }
+  if (result.ok === false) {
+    const cls = classifyMatlabError(result.error ?? `${run.stdout}\n${run.stderr}`);
+    return { error: result.phase === 'preflight' ? 'preflight-error' : 'matlab-error', ...fileInfo, written: true, script: runnerPath, phase: result.phase ?? null, pattern: cls.id, cause: cls.cause, action: cls.action, matlabError: result.error ?? null, identifier: result.identifier ?? null, errorLine: result.errorLine ?? null, analyzerIssueCount: result.analyzerIssueCount ?? analyzerIssues.length, analyzerIssues: analyzerIssues.slice(0, 200), stdout: stdout.lines, stderr: stderr.lines };
+  }
+  if (execute && result.phase !== 'completed') {
+    return { error: 'unexpected-result', ...fileInfo, written: true, script: runnerPath, phase: result.phase ?? null, reason: '执行请求未返回 completed 阶段结果' };
+  }
+  if (!execute && openEditor && result.phase !== 'editor-opened') {
+    return { error: 'unexpected-result', ...fileInfo, written: true, script: runnerPath, phase: result.phase ?? null, reason: '打开编辑器请求未返回 editor-opened 阶段结果' };
+  }
+
+  const after = verifyProgramFile(written.file, written.sha256);
+  if (!after.ok) return { error: 'program-changed', ...fileInfo, written: true, script: runnerPath, reason: after.reason };
+  const output = tailLines(result.output ?? '', 200);
+  return {
+    ok: true,
+    ...fileInfo,
+    written: true,
+    editorOpened: openEditor,
+    executed: execute,
+    ...(runRequested && !execute ? { requiresConfirmation: true, message: '代码已写入并打开；执行需要 confirm=true' } : {}),
+    mode: 'oneshot',
+    phase: result.phase ?? null,
+    analyzerIssueCount: result.analyzerIssueCount ?? analyzerIssues.length,
+    analyzerIssues: analyzerIssues.slice(0, 200),
+    analyzerIssuesTruncated: analyzerIssues.length > 200,
+    output: output.lines,
+    outputTruncated: output.truncated,
+    script: runnerPath,
+  };
+}
+
 /** 批量绘图：多张图合并为一次 MATLAB 执行（会话内一个作业 / 一次性一个 -batch） */
 async function handlePlotMany(args) {
   const out = outDirOrGuidance();
@@ -382,6 +466,8 @@ async function handleCall(name, args) {
       return handlePlotMany(args);
     case 'matlab_run':
       return handleRun(args);
+    case 'matlab_write_code':
+      return handleWriteCode(args);
     case 'matlab_figure_ls': {
       const out = outDirOrGuidance();
       if (out.error) return out;

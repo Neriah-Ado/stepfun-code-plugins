@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## [1.1.0] - 2026-12-09
+
+### Added
+
+- 新增 `matlab_write_code`：将 Prompt 生成的代码写入独立 `programs/*.m`，Windows 通过 `winopen` 打开 MATLAB 编辑器，其他平台调用 `edit`。
+- 程序文件默认防覆盖，写入后回读并返回 SHA-256；执行后再次校验，文件被篡改时不报告成功。
+- 执行前运行 Code Analyzer，语法错误在 `preflight` 阶段阻止；运行期错误返回 `runtime` 结构化诊断。
+- 用户程序始终走一次性 MATLAB 进程，不进入绘图持久会话；缺少结构化 RESULT 时明确报错。
+- 新增 `server/program-real-check.mjs` 真机专项验收。
+
+### Verification
+
+- `node --test server/lib.test.mjs`：92/92 通过。
+- `node server/smoke.mjs`：21/21 通过（fake 缝，8 个 MCP 工具）。
+- `node server/program-real-check.mjs`：5/5 通过（MATLAB R2026a Update 5）。
+
 ## [Unreleased]
 
 ### 文档

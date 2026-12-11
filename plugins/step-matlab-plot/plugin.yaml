@@ -1,6 +1,6 @@
 id: step-matlab-plot
 name: Step MATLAB Plot
-description: "MATLAB 画图与程序编写插件：16 类图表导出、持久会话、Prompt 代码写入 .m 并打开编辑器、Code Analyzer 预检、确认后一次性执行与哈希校验"
+description: "MATLAB 画图、程序编写与自主仿真插件：16 类图表导出、持久会话、Prompt 代码写入编辑器、仿真输出采集与断言校验、确认后一次性执行与哈希校验"
 form: hybrid
 priority: P2
 effort: M
@@ -13,6 +13,29 @@ verify:
   - "会话相对一次性提速 ≥50%（实测 93.4%）"
   - "5+5+5 个子代理并行验证发现的问题全部修复并回归通过"
 versions:
+  - version: "1.2.0"
+    type: minor
+    theme: 自主仿真、输出采集与断言校验
+    status: done
+    notes: "新增 matlab_simulate：Prompt 生成仿真脚本，默认 dry-run，confirm 后一次性执行；采集 outputs、逐项求值 checks，支持 preflight/runtime/output/validation 分层诊断、嵌套 NaN/Inf 拒绝、输出体量限制与 SHA-256 校验。"
+    tasks:
+      - id: MP-120-1
+        title: "实现仿真 runner、输出采集与断言求值"
+        done: true
+      - id: MP-120-2
+        title: "接入 MCP 工具、fake 缝与自主迭代 skill"
+        done: true
+      - id: MP-120-3
+        title: "完成单测、MCP 冒烟与真实 MATLAB 专项"
+        done: true
+    acceptance:
+      - "matlab_simulate 默认 dry-run，confirm=true 才执行"
+      - "outputs 正确采集，checks 全部通过才报告成功"
+      - "语法/运行期/输出/断言失败均返回对应阶段诊断"
+      - "97/97 单测、23/23 fake 冒烟、8/8 真机专项通过"
+    risks:
+      - "Code Analyzer 与断言只能覆盖可静态检查和显式声明的条件，不能证明任意仿真模型正确"
+      - "输出变量仅支持可 JSON 化且有限的数据类型，复杂对象需在脚本内转换为数值/字符/结构体"
   - version: "1.1.0"
     type: minor
     theme: Prompt 代码写入 MATLAB 编辑器与可靠执行

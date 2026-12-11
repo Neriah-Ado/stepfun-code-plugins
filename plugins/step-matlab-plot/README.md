@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.1.0-blue" alt="Version 1.1.0">
+  <img src="https://img.shields.io/badge/version-1.2.0-blue" alt="Version 1.2.0">
   <a href="https://github.com/Neriah-Ado/stepfun-code-plugins/releases"><img src="https://img.shields.io/github/v/release/Neriah-Ado/stepfun-code-plugins?label=release" alt="Release"></a>
   <img src="https://img.shields.io/badge/MATLAB-R2019a%2B-orange" alt="MATLAB R2019a+">
   <img src="https://img.shields.io/badge/Node.js-18%2B-green" alt="Node.js 18+">
@@ -11,10 +11,10 @@
 </p>
 
 <p align="center">
-  为 <a href="https://github.com/stepfun-ai/Step-Code">Step Code</a> 提供 MATLAB 绘图、批量导出与视觉读回能力。
+  为 <a href="https://github.com/stepfun-ai/Step-Code">Step Code</a> 提供 MATLAB 绘图、程序编写与自主仿真能力。
 </p>
 
-Step MATLAB Plot 把结构化图表规格编译为 MATLAB 脚本，通过本机 MATLAB 执行并导出出版级图片；也能把 Prompt 生成的代码写入独立 `.m` 文件、打开 MATLAB 编辑器，并在确认后预检和执行。插件采用零依赖 Node.js MCP（Model Context Protocol）server，支持持久化 MATLAB 会话、16 类图形、5 种导出格式和图片读回验证。
+Step MATLAB Plot 把结构化图表规格编译为 MATLAB 脚本，通过本机 MATLAB 执行并导出出版级图片；也能把 Prompt 生成的代码写入独立 `.m` 文件、打开 MATLAB 编辑器，或在确认后执行自主仿真并采集输出变量与断言结果。插件采用零依赖 Node.js MCP（Model Context Protocol）server，支持持久化 MATLAB 会话、16 类图形、5 种导出格式和图片读回验证。
 
 ## 功能
 
@@ -25,6 +25,7 @@ Step MATLAB Plot 把结构化图表规格编译为 MATLAB 脚本，通过本机 
 - `matlab_figure_read` 支持图片读回，便于检查坐标轴、标签、图例和配色。
 - `matlab_run` 执行自定义 MATLAB 代码，默认 dry-run，确认后执行。
 - `matlab_write_code` 将 Prompt 代码写入 `programs/*.m` 并打开 MATLAB 编辑器，支持 Code Analyzer 预检、确认后一次性执行和 SHA-256 校验。
+- `matlab_simulate` 执行 Prompt 生成的仿真脚本，采集 `outputs`、逐项求值 `checks`，支持 `preflight`/`runtime`/`output`/`validation` 分层诊断和最多 3 轮自主修复。
 
 ## 环境要求
 
@@ -60,6 +61,37 @@ Step MATLAB Plot 把结构化图表规格编译为 MATLAB 脚本，通过本机 
 
 Agent 会生成完整代码并调用 `matlab_write_code`。代码默认写入 `<输出目录>/programs/<name>.m`，同名自动追加 `-2`，Windows 通过 `winopen` 在 MATLAB 编辑器中打开。只有显式传 `run: true` 且 `confirm: true` 才执行；执行前运行 Code Analyzer，语法错误在 `preflight` 阶段阻止，运行期错误返回 `runtime` 诊断。
 
+## 自主仿真
+
+直接描述仿真目标，例如：
+
+> 请仿真一阶衰减系统 y' = -y，初始值 y(0)=1，时间范围 0 到 1。使用 Euler 法，采集最终值和最大误差，并验证最终值接近 exp(-1)、最大误差小于 1e-3。先预览，确认后运行。
+
+Agent 会生成 MATLAB 脚本、输出变量和断言，并调用 `matlab_simulate`：
+
+```json
+{
+  "name": "decay_simulation",
+  "code": "...",
+  "outputs": ["finalValue", "maxError"],
+  "checks": [
+    { "name": "final_close", "expression": "abs(finalValue - exp(-1)) < 1e-3" },
+    { "name": "error_bounded", "expression": "maxError < 1e-3" }
+  ],
+  "confirm": true
+}
+```
+
+默认不传 `confirm` 时只返回 dry-run 预览。确认后工具将脚本写入 `<输出目录>/simulations/<name>.m`，一次性执行并返回：
+
+- `outputs`：采集到的 MATLAB 变量；
+- `checks`：每条断言的 `passed` 状态；
+- `allChecksPassed`：全部断言是否通过；
+- `phase`：`completed`、`preflight`、`runtime`、`output` 或 `validation`；
+- SHA-256、Code Analyzer 诊断和截断后的 MATLAB 输出。
+
+断言失败或运行异常时，Agent 可根据结构化诊断修复脚本并重新仿真，最多 3 轮；每轮执行仍需 `confirm: true`。完整示例见 [`examples/simulation-demo.m`](examples/simulation-demo.m)。
+
 ## MCP 工具
 
 | 工具 | 说明 |
@@ -70,6 +102,7 @@ Agent 会生成完整代码并调用 `matlab_write_code`。代码默认写入 `<
 | `matlab_plot_many` | 批量绘图，单批最多 20 张 |
 | `matlab_run` | 执行任意 MATLAB 代码；默认 dry-run，`confirm: true` 才执行 |
 | `matlab_write_code` | 写入 `.m` 并打开编辑器；可选预检与确认后一次性执行，返回哈希和诊断 |
+| `matlab_simulate` | 默认 dry-run；确认后执行仿真、采集输出、校验断言并返回分层诊断 |
 | `matlab_figure_ls` | 列出输出目录中的图表 |
 | `matlab_figure_read` | 读回 png/jpg/svg 图片，用于视觉验证 |
 
@@ -84,12 +117,12 @@ Agent 会生成完整代码并调用 `matlab_write_code`。代码默认写入 `<
 | `MATLAB_MATE_SESSION_IDLE_MS` | `300000` | 会话空闲回收时间，默认 5 分钟 |
 | `MATLAB_MATE_FAKE` | — | 无 MATLAB 环境下的测试缝 |
 
-图表、生成脚本和会话文件分别写入 `figures/`、`figures/.scripts/` 与 `figures/.session/`。
+图表、用户程序、仿真脚本、生成脚本和会话文件分别写入 `figures/`、`figures/programs/`、`figures/simulations/`、`figures/.scripts/` 与 `figures/.session/`。
 
 ## 安全边界
 
-- 任意 MATLAB 代码等同本机代码执行。`matlab_run` 默认只预览，`confirm: true` 才执行；`matlab_write_code` 默认只写入并打开编辑器，`run: true` 仍必须 `confirm: true`。
-- 用户代码不进入绘图持久会话，避免变量、路径和图窗污染；执行前后校验 SHA-256，缺少结构化 RESULT 时不报告成功。
+- 任意 MATLAB 代码等同本机代码执行。`matlab_run` 默认只预览，`confirm: true` 才执行；`matlab_write_code` 默认只写入并打开编辑器，`run: true` 仍必须 `confirm: true`；`matlab_simulate` 默认 dry-run，`confirm: true` 才执行。
+- 用户代码不进入绘图持久会话，避免变量、路径和图窗污染；执行前后校验 SHA-256，缺少结构化 RESULT 时不报告成功。仿真只有全部断言通过才返回 `ok: true`。
 - `figures/.session/` 属于本地信任边界；多用户或不可信进程可写的输出目录不应启用会话模式。
 - MCP server 使用 stdio JSON-RPC，不监听网络端口；安全边界是启动它的 Step Code 进程。
 
@@ -103,6 +136,7 @@ node server/smoke.mjs
 node server/real-check.mjs line
 node server/real-optimization-check.mjs
 node server/program-real-check.mjs
+node server/simulation-real-check.mjs
 ```
 
 无 MATLAB 环境时，可通过 fake 缝验证完整协议：
@@ -119,17 +153,18 @@ MATLAB_MATE_FAKE="$PWD/server/fake-matlab.mjs" node server/smoke.mjs
 step-matlab-plot/
 ├── step.plugin.json         # 插件清单
 ├── plugin.yaml              # 元数据与版本记录
-├── server/                  # MCP server、执行层、会话与测试
+├── server/                  # MCP server、执行层、会话、仿真与测试
 ├── commands/matlab-plot.md   # /matlab-plot 命令
 ├── skills/matlab-plot/       # matlab-plot skill
 ├── docs/OPTIMIZATION.md     # 优化设计说明
-├── examples/                # 图表 spec 示例
+├── examples/                # 图表 spec 与仿真实例
 └── figures/                 # 本地输出目录
 ```
 
 ## 已知限制
 
-- Code Analyzer 只能发现可静态诊断的问题，不能保证任意脚本逻辑正确。
+- Code Analyzer 只能发现可静态诊断的问题，不能保证任意脚本逻辑正确；仿真断言也只覆盖显式声明的条件。
+- 仿真输出仅支持可 JSON 化且有限的数据类型；复杂对象需先在脚本内转换为数值、字符、cell 或结构体。
 - 无桌面环境可能无法打开图形窗口；插件仍可导出图片文件。
 - 会话 daemon 以文件队列通信，同一输出目录同一时刻应只运行一个 server 实例。
 - 含中文的 SVG 可能将文字转为路径；需要可搜索文本时请导出 PDF。

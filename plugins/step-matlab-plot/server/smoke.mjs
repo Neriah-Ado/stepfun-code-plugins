@@ -69,8 +69,8 @@ try {
 
   const list = await rpc('tools/list', {});
   const names = (list.result?.tools ?? []).map((t) => t.name);
-  const EXPECTED = ['matlab_env', 'matlab_plot_types', 'matlab_plot', 'matlab_plot_many', 'matlab_run', 'matlab_write_code', 'matlab_figure_ls', 'matlab_figure_read'];
-  check('tools/list 含 8 个工具', names.length === 8 && EXPECTED.every((n) => names.includes(n)), names.join(','));
+  const EXPECTED = ['matlab_env', 'matlab_plot_types', 'matlab_plot', 'matlab_plot_many', 'matlab_run', 'matlab_write_code', 'matlab_simulate', 'matlab_figure_ls', 'matlab_figure_read'];
+  check('tools/list 含 9 个工具', names.length === 9 && EXPECTED.every((n) => names.includes(n)), names.join(','));
 
   const types = await rpc('tools/call', { name: 'matlab_plot_types', arguments: {} });
   const typesJson = JSON.parse(types.result.content[0].text);
@@ -153,6 +153,21 @@ try {
   const writeBad = await rpc('tools/call', { name: 'matlab_write_code', arguments: { code: 'disp(1);', name: '../evil', openEditor: false } });
   const writeBadJson = JSON.parse(writeBad.result.content[0].text);
   check('matlab_write_code 非法程序名被拒', writeBadJson.error === 'invalid-program', JSON.stringify(writeBadJson).slice(0, 200));
+
+  const simBase = `smoke-sim-${process.pid}-${Date.now()}`;
+  const simDry = await rpc('tools/call', {
+    name: 'matlab_simulate',
+    arguments: { code: 'result = sum((1:3).^2);', name: simBase, outputs: ['result'], checks: [{ name: 'sum_is_14', expression: 'result == 14' }] },
+  });
+  const simDryJson = JSON.parse(simDry.result.content[0].text);
+  check('matlab_simulate 默认 dry-run', simDryJson.dryRun === true && simDryJson.outputs[0] === 'result', JSON.stringify(simDryJson).slice(0, 300));
+
+  const simRun = await rpc('tools/call', {
+    name: 'matlab_simulate',
+    arguments: { code: 'result = sum((1:3).^2);', name: simBase, outputs: ['result'], checks: [{ name: 'sum_is_14', expression: 'result == 14' }], confirm: true },
+  });
+  const simRunJson = JSON.parse(simRun.result.content[0].text);
+  check('matlab_simulate 采集输出并通过断言', simRunJson.ok === true && simRunJson.outputs?.result === 14 && simRunJson.allChecksPassed === true, JSON.stringify(simRunJson).slice(0, 300));
 
   const ls = await rpc('tools/call', { name: 'matlab_figure_ls', arguments: {} });
   const lsJson = JSON.parse(ls.result.content[0].text);

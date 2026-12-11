@@ -14,8 +14,9 @@ export const PROGRAM_RUNNER_HEADER = '% stepcode-matlab-program-runner';
 function fail(reason) { return { ok: false, reason }; }
 function sha256(buf) { return createHash('sha256').update(buf).digest('hex'); }
 
-export function programDir(outDir) {
-  return ensureDir(join(outDir, 'programs'));
+export function programDir(outDir, subdir = 'programs') {
+  if (!['programs', 'simulations'].includes(subdir)) return null;
+  return ensureDir(join(outDir, subdir));
 }
 
 export function assertProgramName(name) {
@@ -46,14 +47,15 @@ function existingFileState(file) {
 }
 
 /** 写入用户程序并回读校验；默认防覆盖，overwrite=true 也拒绝链接文件。 */
-export function writeProgram(outDir, name, code, { overwrite = false } = {}) {
+export function writeProgram(outDir, name, code, { overwrite = false, subdir = 'programs' } = {}) {
   const checked = assertProgramName(name);
   if (!checked.ok) return checked;
   if (typeof code !== 'string' || !code.trim()) return fail('code 必须是非空 MATLAB 代码字符串');
   if (code.length > MAX_CODE_CHARS) return fail(`代码超过 ${MAX_CODE_CHARS} 字符上限`);
   if (code.includes('\0')) return fail('代码含有 NUL 控制字符');
 
-  const dir = programDir(outDir);
+  const dir = programDir(outDir, subdir);
+  if (!dir) return fail('不支持的产物子目录');
   let chosen = null;
   let chosenName = null;
   let prior = null;

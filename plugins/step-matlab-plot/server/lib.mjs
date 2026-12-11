@@ -13,6 +13,9 @@ export {
   programDir, assertProgramName, writeProgram, verifyProgramFile, buildProgramRunner, parseAnalyzerLine,
 } from './program.mjs';
 export {
+  assertOutputNames, assertSimulationChecks, buildSimulationRunner,
+} from './simulation.mjs';
+export {
   execInSession, stopSession, sessionStatus, resetSessions, stopAllSessionsSync,
 } from './session.mjs';
 export {

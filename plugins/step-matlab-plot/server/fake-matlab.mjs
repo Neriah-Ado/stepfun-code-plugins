@@ -176,6 +176,34 @@ function oneShot(payload) {
     }
     const content = readFileSync(scriptPath, 'utf8');
     const header = content.split('\n')[0];
+    if (header === '% stepcode-matlab-simulation-runner') {
+      const programM = /scpProgramPath = '((?:[^']|'')+)';/.exec(content);
+      const programPath = programM ? programM[1].replace(/''/g, "'") : null;
+      const outputBlock = /scpOutputNames = \{([^}]*)\};/.exec(content);
+      const checkBlock = /scpCheckNames = \{([^}]*)\};/.exec(content);
+      const parseNames = (block) => block ? [...block[1].matchAll(/'((?:[^']|'')+)'/g)].map((m) => m[1].replace(/''/g, "'")) : [];
+      const outputNames = parseNames(outputBlock);
+      const checkNames = parseNames(checkBlock);
+      if (!programPath || !existsSync(programPath)) {
+        emit({ ok: false, type: 'fake', phase: 'preflight', error: `fake: 仿真文件不存在 ${programPath}`, analyzerIssueCount: 0, output: '', outputs: {}, checks: [], allChecksPassed: false }, 1);
+      }
+      const outputs = {};
+      for (const name of outputNames) outputs[name] = 14;
+      const checkFailed = process.env.FAKE_MATLAB_CHECK_FAIL === '1';
+      const checks = checkNames.map((name) => ({ name, passed: !checkFailed }));
+      emit({
+        ok: !checkFailed,
+        type: 'fake',
+        phase: checkFailed ? 'validation' : 'completed',
+        program: programPath,
+        analyzerIssueCount: 0,
+        output: '[fake-matlab] simulation executed\n',
+        outputs,
+        checks,
+        allChecksPassed: !checkFailed,
+        ...(checkFailed ? { error: 'fake: simulation assertion failed' } : {}),
+      }, checkFailed ? 1 : 0);
+    }
     if (header === '% stepcode-matlab-program-runner') {
       const programM = /scpProgramPath = '((?:[^']|'')+)';/.exec(content);
       const programPath = programM ? programM[1].replace(/''/g, "'") : null;

@@ -19,7 +19,7 @@
 | [step-test-guard](./plugins/step-test-guard) | ![v1.3.1](https://img.shields.io/badge/version-1.3.1-blue) | 测试守护循环 | `/test` · `/nightly-test` · `/bisect` · `/flaky` |
 | [step-context-archive](./plugins/step-context-archive) | ![v1.0.1](https://img.shields.io/badge/version-1.0.1-blue) | 上下文归档与召回：`/archive` 把已完成任务块原文落盘、`/recall` 按 stamp 取回；对话只留三点摘要索引 | `/archive` · `/recall` |
 | [context-compaction](./plugins/context-compaction) | ![v1.1.3](https://img.shields.io/badge/version-1.1.3-blue) | 上下文自动压缩：长会话生成结构化快照与机械压缩素材，新会话一句话续接 | `/compact` |
-| [step-matlab-plot](./plugins/step-matlab-plot) | ![v1.1.0](https://img.shields.io/badge/version-1.1.0-blue) | MATLAB 绘图与程序编写：16 类图表、持久会话、视觉读回，以及 Prompt 代码写入编辑器与确认后执行 | `/matlab-plot` · MCP `matlab_plot` · `matlab_write_code` |
+| [step-matlab-plot](./plugins/step-matlab-plot) | ![v1.2.0](https://img.shields.io/badge/version-1.2.0-blue) | MATLAB 绘图、程序编写与自主仿真：16 类图表、持久会话、视觉读回、Prompt 代码写入编辑器、仿真输出采集与断言校验 | `/matlab-plot` · MCP `matlab_plot` · `matlab_write_code` · `matlab_simulate` |
 | [step-qwenwork-proxy](./plugins/step-qwenwork-proxy) | ![v1.0.2](https://img.shields.io/badge/version-1.0.2-blue) | 通过 EasyCLIProxyAPI 转发 14 个 QwenWork 客户端别名模型 | `/qwenwork` · MCP `qwenwork_chat` |
 | [step-plugin-market](./plugins/step-plugin-market) | ![v1.0.1](https://img.shields.io/badge/version-1.0.1-blue) | Step Code 插件市场：发现、搜索、兼容性、安装管理、收藏分组、备份与诊断 | `/find-plugin` · MCP `catalog_search` |
 | [step-token-meter](./plugins/step-token-meter) | ![v1.3.3](https://img.shields.io/badge/version-1.3.3-blue) | 本地 Token 用量统计：聚合与成本粗估、HTML 报告，纯本地零网络 | `/usage` · MCP `get_usage` |

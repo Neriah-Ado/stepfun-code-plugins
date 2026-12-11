@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## [1.2.0] - 2026-12-11
+
+### Added
+
+- 新增 `matlab_simulate`：将 Prompt 需求转换为 MATLAB 仿真脚本，默认 dry-run，`confirm: true` 后一次性执行。
+- 采集 `outputs` 变量并逐项求值 `checks` 断言；只有全部断言通过才返回 `ok: true`。
+- 支持 `preflight`、`runtime`、`output`、`validation` 四类结构化诊断，便于 Agent 自主修复并最多迭代 3 轮。
+- 递归拒绝 NaN/Inf 和不受支持的输出类型，限制单变量与总 JSON 输出体量。
+- 仿真脚本保存到 `simulations/`，执行前后校验 SHA-256；新增 `server/simulation-real-check.mjs` 真机专项。
+
+### Verification
+
+- `node --test server/lib.test.mjs`：97/97 通过。
+- `node server/smoke.mjs`：23/23 通过（fake 缝，9 个 MCP 工具）。
+- `node server/simulation-real-check.mjs`：8/8 通过（MATLAB R2026a Update 5）。
+
 ## [1.1.0] - 2026-12-09
 
 ### Added

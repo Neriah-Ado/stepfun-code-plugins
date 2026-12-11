@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * step-matlab-plot MCP server v1.1.0（stdio JSON-RPC，零依赖；协议与 @modelcontextprotocol/sdk 兼容）。
- * 工具：matlab_env / matlab_plot_types / matlab_plot / matlab_plot_many / matlab_run / matlab_write_code / matlab_figure_ls / matlab_figure_read。
+ * step-matlab-plot MCP server v1.2.0（stdio JSON-RPC，零依赖；协议与 @modelcontextprotocol/sdk 兼容）。
+ * 工具：matlab_env / matlab_plot_types / matlab_plot / matlab_plot_many / matlab_run / matlab_write_code / matlab_simulate / matlab_figure_ls / matlab_figure_read。
  * 安全：matlab_run 默认 dry-run，confirm=true 才执行（G3）；图表名/路径白名单（C-05）；
  *       长输出尾截断（C5）；MATLAB 缺失给安装指引。
  * 环境变量：MATLAB_MATE_BIN / MATLAB_MATE_ROOT / MATLAB_MATE_OUTDIR / MATLAB_MATE_FAKE（测试缝）。
@@ -17,6 +17,7 @@ import {
   ensureDir, scriptPathFor, listFigures, readFigureAsync,
   resolveOutDir, isConfirmed, MAX_CODE_CHARS, resetSessions, stopAllSessionsSync,
   assertFigureName, writeProgram, verifyProgramFile, buildProgramRunner, parseAnalyzerLine,
+  assertOutputNames, assertSimulationChecks, buildSimulationRunner,
 } from './lib.mjs';
 const PLUGIN_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = JSON.parse(readFileSync(join(PLUGIN_DIR, 'step.plugin.json'), 'utf8')).version;
@@ -141,6 +142,34 @@ const TOOLS = [
         run: { type: 'boolean', default: false, description: '是否在 Code Analyzer 预检后一次性执行；需要 confirm=true' },
         confirm: { type: 'boolean', description: '执行用户代码前必须为 true' },
         overwrite: { type: 'boolean', default: false, description: '允许覆盖同名普通 .m 文件；默认自动追加 -2' },
+        timeoutMs: { type: 'number' },
+      },
+      required: ['code'],
+    },
+  },
+  {
+    name: 'matlab_simulate',
+    description: '自主仿真：默认 dry-run 预览 MATLAB 脚本、输出变量与断言；confirm=true 后一次性执行，采集 outputs、逐项求值 checks，并返回哈希、Analyzer 诊断与结构化结果',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        code: { type: 'string', description: '完整 MATLAB 仿真脚本' },
+        name: { type: 'string', description: '仿真名，默认 simulation；无需写 .m 后缀' },
+        outputs: { type: 'array', items: { type: 'string' }, description: '需要采集的 MATLAB 变量名' },
+        checks: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: 'string' },
+              expression: { type: 'string', description: '仿真结束后求值的 MATLAB 逻辑表达式' },
+            },
+            required: ['expression'],
+          },
+          description: '仿真断言，全部通过才报告成功',
+        },
+        confirm: { type: 'boolean', description: '执行仿真前必须为 true' },
+        overwrite: { type: 'boolean', default: false },
         timeoutMs: { type: 'number' },
       },
       required: ['code'],
@@ -341,6 +370,102 @@ async function handleWriteCode(args) {
   };
 }
 
+/** 自主仿真：预览 → 确认 → 一次性执行 → 输出采集 → 断言校验 → 结构化结果。 */
+async function handleSimulate(args) {
+  const out = outDirOrGuidance();
+  if (out.error) return out;
+  const code = typeof args?.code === 'string' ? args.code : '';
+  if (!code.trim()) return { error: 'missing-arg: code' };
+  if (code.length > MAX_CODE_CHARS) return { error: 'code-too-large', reason: `代码超过 ${MAX_CODE_CHARS} 字符上限` };
+
+  const outputs = assertOutputNames(args?.outputs);
+  if (!outputs.ok) return { error: 'invalid-outputs', reason: outputs.reason };
+  const checks = assertSimulationChecks(args?.checks);
+  if (!checks.ok) return { error: 'invalid-checks', reason: checks.reason };
+  if (!isConfirmed(args?.confirm)) {
+    return {
+      dryRun: true,
+      code,
+      outputs: outputs.value,
+      checks: checks.value,
+      message: 'dry-run：仿真脚本、输出变量和断言尚未执行。审阅后以 confirm=true 重新调用。',
+    };
+  }
+
+  const written = writeProgram(out.dir, args?.name ?? 'simulation', code, { overwrite: args?.overwrite === true, subdir: 'simulations' });
+  if (!written.ok) return { error: 'invalid-program', reason: written.reason };
+  const fileInfo = { file: written.file, name: written.name, bytes: written.bytes, sha256: written.sha256, overwritten: written.overwritten };
+  const runnerCode = buildSimulationRunner(written.file, { outputs: outputs.value, checks: checks.value });
+  const runnerPath = scriptPathFor(out.dir, `simulation-run-${randomUUID()}`);
+  writeFileSync(runnerPath, runnerCode, 'utf8');
+  const run = await runScript(runnerPath, { timeoutMs: args?.timeoutMs });
+  if (run.error === 'matlab-not-found') return { error: 'matlab-not-found', ...fileInfo, written: true, guidance: run.guidance };
+  if (run.timedOut) return { error: 'timeout', ...fileInfo, written: true, script: runnerPath, message: run.message };
+
+  const after = verifyProgramFile(written.file, written.sha256);
+  if (!after.ok) return { error: 'program-changed', ...fileInfo, written: true, script: runnerPath, reason: after.reason };
+
+  const analyzerIssues = parseAnalyzerLine(run.stdout);
+  const result = run.result;
+  const stdout = tailLines(run.stdout, 200);
+  const stderr = tailLines(run.stderr, 200);
+  if (!result) {
+    const cls = classifyMatlabError(`${run.stdout}\n${run.stderr}`);
+    return { error: 'matlab-error', ...fileInfo, written: true, script: runnerPath, exitCode: run.exitCode, pattern: cls.id, cause: cls.cause, action: cls.action, matlabError: 'MATLAB 未返回结构化 RESULT（可能执行了 exit/quit 或进程异常退出）', stdout: stdout.lines, stderr: stderr.lines };
+  }
+  if (result.ok === false) {
+    const cls = classifyMatlabError(result.error ?? `${run.stdout}\n${run.stderr}`);
+    const errorByPhase = {
+      preflight: 'preflight-error',
+      runtime: 'matlab-error',
+      output: 'output-error',
+      validation: 'validation-error',
+    };
+    return {
+      error: errorByPhase[result.phase] ?? 'matlab-error',
+      ...fileInfo,
+      written: true,
+      script: runnerPath,
+      phase: result.phase ?? null,
+      pattern: cls.id,
+      cause: cls.cause,
+      action: cls.action,
+      matlabError: result.error ?? null,
+      identifier: result.identifier ?? null,
+      errorLine: result.errorLine ?? null,
+      analyzerIssueCount: result.analyzerIssueCount ?? analyzerIssues.length,
+      analyzerIssues: analyzerIssues.slice(0, 200),
+      outputs: result.outputs ?? {},
+      checks: result.checks ?? [],
+      allChecksPassed: result.allChecksPassed === true,
+      stdout: stdout.lines,
+      stderr: stderr.lines,
+    };
+  }
+  if (result.phase !== 'completed' || result.allChecksPassed !== true) {
+    return { error: 'unexpected-result', ...fileInfo, written: true, script: runnerPath, phase: result.phase ?? null, allChecksPassed: result.allChecksPassed === true, reason: '仿真未返回 completed 且全部断言通过的结果' };
+  }
+
+  const output = tailLines(result.output ?? '', 200);
+  return {
+    ok: true,
+    ...fileInfo,
+    written: true,
+    executed: true,
+    mode: 'oneshot',
+    phase: result.phase,
+    analyzerIssueCount: result.analyzerIssueCount ?? analyzerIssues.length,
+    analyzerIssues: analyzerIssues.slice(0, 200),
+    analyzerIssuesTruncated: analyzerIssues.length > 200,
+    outputs: result.outputs ?? {},
+    checks: result.checks ?? [],
+    allChecksPassed: true,
+    output: output.lines,
+    outputTruncated: output.truncated,
+    script: runnerPath,
+  };
+}
+
 /** 批量绘图：多张图合并为一次 MATLAB 执行（会话内一个作业 / 一次性一个 -batch） */
 async function handlePlotMany(args) {
   const out = outDirOrGuidance();
@@ -468,6 +593,8 @@ async function handleCall(name, args) {
       return handleRun(args);
     case 'matlab_write_code':
       return handleWriteCode(args);
+    case 'matlab_simulate':
+      return handleSimulate(args);
     case 'matlab_figure_ls': {
       const out = outDirOrGuidance();
       if (out.error) return out;

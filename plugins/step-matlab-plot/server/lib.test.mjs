@@ -15,6 +15,7 @@ import {
   assertFigureName, assertFormat, matlabStr, toNumVector, toNumMatrix, toStrVector,
   resolveDataFile, resolveOutDir, scriptPathFor,
   assertProgramName, writeProgram, verifyProgramFile, buildProgramRunner, parseAnalyzerLine,
+  assertOutputNames, assertSimulationChecks, buildSimulationRunner,
 } from './lib.mjs';
 import { countInlineNumbers } from './validate.mjs';
 import { MAX_CAPTURE_BYTES } from './exec.mjs';
@@ -162,6 +163,77 @@ test('fake 缝：程序执行失败返回结构化错误', async () => {
     assert.equal(run.result?.ok, false);
   } finally {
     delete process.env.FAKE_MATLAB_FAIL;
+  }
+});
+
+// ---------- 自主仿真 ----------
+test('assertOutputNames：合法变量名、重复与非法名', () => {
+  assert.deepEqual(assertOutputNames(['result', 'errorMax']).value, ['result', 'errorMax']);
+  assert.deepEqual(assertOutputNames(undefined).value, []);
+  assert.equal(assertOutputNames('result').ok, false);
+  assert.equal(assertOutputNames(['1bad']).ok, false);
+  assert.equal(assertOutputNames(['scp_ok']).ok, false);
+  assert.equal(assertOutputNames(['ans']).ok, false);
+  assert.equal(assertOutputNames(['x', 'x']).ok, false);
+  assert.equal(assertOutputNames(Array.from({ length: 65 }, (_, i) => `v${i}`)).ok, false);
+});
+
+test('assertSimulationChecks：默认名、控制字符与表达式校验', () => {
+  const ok = assertSimulationChecks([{ expression: 'result == 14' }]);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.value[0].name, 'check_1');
+  assert.equal(assertSimulationChecks([{ name: 'bad\nname', expression: 'true' }]).ok, false);
+  assert.equal(assertSimulationChecks([{ name: 'x', expression: '' }]).ok, false);
+  assert.equal(assertSimulationChecks([{ name: 'x', expression: 'true\0' }]).ok, false);
+});
+
+test('buildSimulationRunner：输出采集、断言与路径转义', () => {
+  const code = buildSimulationRunner("C:/tmp/a'b/sim.m", {
+    outputs: ['result'],
+    checks: [{ name: 'sum_is_14', expression: 'result == 14' }],
+  });
+  assert.match(code, /^% stepcode-matlab-simulation-runner/);
+  assert.match(code, /scpProgramPath = 'C:\/tmp\/a''b\/sim.m';/);
+  assert.match(code, /scpOutputNames = \{'result'\};/);
+  assert.match(code, /scpCheckExpressions = \{'result == 14'\};/);
+  assert.match(code, /exist\(scpName, 'var'\)/);
+  assert.match(code, /scpAllChecksPassed/);
+  assert.match(code, /STEPCODE_MATLAB_RESULT/);
+  assert.doesNotMatch(code, /exit\(/);
+});
+
+test('fake 缝：自主仿真采集输出并通过断言', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mp-sim-fake-'));
+  const written = writeProgram(dir, 'fake_sim', 'result = sum((1:3).^2);', { subdir: 'simulations' });
+  assert.equal(written.ok, true, written.reason);
+  const runner = scriptPathFor(dir, 'simulation-run-fake');
+  writeFileSync(runner, buildSimulationRunner(written.file, {
+    outputs: ['result'],
+    checks: [{ name: 'sum_is_14', expression: 'result == 14' }],
+  }), 'utf8');
+  const run = await runScript(runner, { timeoutMs: 30000 });
+  assert.equal(run.result?.ok, true, JSON.stringify(run));
+  assert.equal(run.result?.outputs?.result, 14);
+  assert.equal(run.result?.allChecksPassed, true);
+  assert.equal(run.result?.checks?.[0]?.passed, true);
+});
+
+test('fake 缝：仿真断言失败返回 validation 阶段', async () => {
+  process.env.FAKE_MATLAB_CHECK_FAIL = '1';
+  try {
+    const dir = mkdtempSync(join(tmpdir(), 'mp-sim-fail-'));
+    const written = writeProgram(dir, 'fake_sim_fail', 'result = 14;', { subdir: 'simulations' });
+    const runner = scriptPathFor(dir, 'simulation-run-fake-fail');
+    writeFileSync(runner, buildSimulationRunner(written.file, {
+      outputs: ['result'],
+      checks: [{ name: 'wrong', expression: 'result == 15' }],
+    }), 'utf8');
+    const run = await runScript(runner, { timeoutMs: 30000 });
+    assert.equal(run.result?.ok, false);
+    assert.equal(run.result?.phase, 'validation');
+    assert.equal(run.result?.allChecksPassed, false);
+  } finally {
+    delete process.env.FAKE_MATLAB_CHECK_FAIL;
   }
 });
 

@@ -1,8 +1,8 @@
 {
   "id": "step-matlab-plot",
   "name": "Step MATLAB Plot",
-  "description": "MATLAB 画图与代码工作流：16 类结构化图表导出；matlab_write_code 将 Prompt 生成的代码写入 .m 并打开 MATLAB 编辑器，支持 Code Analyzer 预检、确认后一次性执行和哈希校验；matlab_run 任意代码默认 dry-run。",
-  "version": "1.1.0",
+  "description": "MATLAB 画图、代码编写与自主仿真：16 类图表导出；matlab_write_code 写入 .m 并打开编辑器；matlab_simulate 预检并执行 Prompt 生成的仿真脚本，采集输出变量、校验断言、返回哈希与结构化诊断；任意代码默认 dry-run。",
+  "version": "1.2.0",
   "commands": [
     "commands/matlab-plot.md"
   ],

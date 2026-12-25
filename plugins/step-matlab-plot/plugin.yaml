@@ -13,6 +13,29 @@ verify:
   - "会话相对一次性提速 ≥50%（实测 93.4%）"
   - "5+5+5 个子代理并行验证发现的问题全部修复并回归通过"
 versions:
+  - version: "1.2.1"
+    type: patch
+    theme: 执行正确性、runner 隔离与发布门禁
+    status: done
+    notes: "修复 -batch 误回退重复执行、仿真 runner 工作区污染、大输出 RESULT 丢失、自动编号覆盖、文件数据通道和会话错误传播；新增 checksEvaluated，接入 Node.js 18/22 三平台 CI。"
+    tasks:
+      - id: MP-121-1
+        title: "修复执行与仿真正确性并添加基线回归"
+        done: true
+      - id: MP-121-2
+        title: "更新 660 秒宿主超时、跨平台 CI 与版本文档"
+        done: true
+      - id: MP-121-3
+        title: "完成单元、fake、真机验证并打包发布"
+        done: true
+    acceptance:
+      - "运行期 unrecognized 不触发重复执行，旧 CLI 的 -batch 选项错误仍可回退"
+      - "用户变量不能覆盖仿真断言，大输出仍返回结构化 RESULT"
+      - "overwrite 不覆盖自动编号文件，文件数据通道按类型显式校验"
+      - "104/104 单测、23/23 fake 冒烟、7/7 程序专项、11/11 仿真专项、8/8 优化专项通过"
+    risks:
+      - "真实 MATLAB 专项仍在 Windows + R2026a Update 5 执行；macOS/Linux 由 fake CI 覆盖"
+      - "完整 RESULT 超过 7500000 字节时按设计返回 output/runtime 错误，不再传输超大结果"
   - version: "1.2.0"
     type: minor
     theme: 自主仿真、输出采集与断言校验

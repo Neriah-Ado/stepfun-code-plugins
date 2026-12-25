@@ -119,7 +119,7 @@
     },
     {
       "name": "step-matlab-plot",
-      "description": "MATLAB 绘图：结构化规格生成 16 类图表，支持批量绘图、持久化会话与视觉读回",
+      "description": "MATLAB 绘图、代码编写与自主仿真：16 类图表、批量绘图、持久化会话、断言校验与视觉读回",
       "source": "./plugins/step-matlab-plot"
     },
     {

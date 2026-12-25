@@ -126,13 +126,18 @@ export function verifyProgramFile(file, expectedSha256 = null) {
 export function buildProgramRunner(programPath, { openEditor = false, run = false } = {}) {
   const p = String(programPath).replace(/\\/g, '/').replace(/'/g, "''");
   const runStmt = `run('${p}')`;
+  const runInBase = `evalin('base', ${matlabStr(runStmt)})`;
   return `${PROGRAM_RUNNER_HEADER}
 scpProgramPath = ${matlabStr(String(programPath).replace(/\\/g, '/'))};
 scpOpenEditor = ${openEditor ? 'true' : 'false'};
 scpRunRequested = ${run ? 'true' : 'false'};
+scpResult = scpRunProgram(scpProgramPath, scpOpenEditor, scpRunRequested);
+
+function scpResult = scpRunProgram(scpProgramPath, scpOpenEditor, scpRunRequested)
 scpIssueData = {};
 scpIssueCount = 0;
 scpOutput = '';
+scpOutputTruncated = false;
 scpOk = true;
 scpPhase = 'completed';
 scpError = '';
@@ -151,7 +156,8 @@ catch scpErrInfo
   scpError = scpErrInfo.message;
   scpIdentifier = scpErrInfo.identifier;
 end
-fprintf('STEPCODE_MATLAB_ANALYZER:%s\\n', jsonencode(scpIssueData));
+scpAnalyzerData = scpIssueData(1:min(200, end));
+fprintf('STEPCODE_MATLAB_ANALYZER:%s\\n', jsonencode(scpAnalyzerData));
 if scpOk && scpOpenEditor
   try
     if ispc
@@ -178,7 +184,8 @@ if scpOk && scpRunRequested
     scpError = 'Code Analyzer 检测到 MATLAB 语法错误，已阻止执行';
   else
     try
-      scpOutput = evalc(${matlabStr(runStmt)});
+      scpOutput = evalc(${matlabStr(runInBase)});
+      [scpOutput, scpOutputTruncated] = scpLimitOutput(scpOutput);
     catch scpErrInfo
       scpOk = false;
       scpPhase = 'runtime';
@@ -189,12 +196,29 @@ if scpOk && scpRunRequested
   end
 end
 scpResult = struct('ok', scpOk, 'phase', scpPhase, ...
-  'program', scpProgramPath, 'analyzerIssueCount', scpIssueCount, 'output', scpOutput);
+  'program', scpProgramPath, 'analyzerIssueCount', scpIssueCount, ...
+  'output', scpOutput, 'outputTruncated', scpOutputTruncated);
 if ~scpOk
   scpResult.error = scpError;
   scpResult.identifier = scpIdentifier;
   scpResult.errorLine = scpErrorLine;
 end
-fprintf('STEPCODE_MATLAB_RESULT:%s\\n', jsonencode(scpResult));
+scpEncodedResult = jsonencode(scpResult);
+if numel(unicode2native(scpEncodedResult, 'UTF-8')) > 7500000
+  scpResult = struct('ok', false, 'phase', 'runtime', ...
+    'program', scpProgramPath, 'analyzerIssueCount', scpIssueCount, ...
+    'output', scpOutput, 'outputTruncated', scpOutputTruncated, ...
+    'error', '程序结果超过 7500000 字节传输上限', 'identifier', '', 'errorLine', []);
+  scpEncodedResult = jsonencode(scpResult);
+end
+fprintf('STEPCODE_MATLAB_RESULT:%s\\n', scpEncodedResult);
+end
+
+function [scpText, scpTruncated] = scpLimitOutput(scpText)
+scpTruncated = numel(scpText) > 200000;
+if scpTruncated
+  scpText = scpText(end - 199999:end);
+end
+end
 `;
 }

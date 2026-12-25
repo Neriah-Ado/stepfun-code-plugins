@@ -84,6 +84,7 @@ function runDaemon(sessionDir, idleMsArg) {
     let jobPath = join(queueDir, jobName);
     const claimedPath = join(queueDir, `${stem}.run`);
     try { renameSync(jobPath, claimedPath); jobPath = claimedPath; } catch { /* 回退到原 job */ }
+    if (process.env.FAKE_MATLAB_DIE_AFTER_CLAIM === '1') process.exit(1);
     let job = {};
     let jobParseError = null;
     try { job = JSON.parse(readFileSync(jobPath, 'utf8')); } catch (err) { jobParseError = err; }
@@ -185,24 +186,29 @@ function oneShot(payload) {
       const outputNames = parseNames(outputBlock);
       const checkNames = parseNames(checkBlock);
       if (!programPath || !existsSync(programPath)) {
-        emit({ ok: false, type: 'fake', phase: 'preflight', error: `fake: 仿真文件不存在 ${programPath}`, analyzerIssueCount: 0, output: '', outputs: {}, checks: [], allChecksPassed: false }, 1);
+        emit({ ok: false, type: 'fake', phase: 'preflight', error: `fake: 仿真文件不存在 ${programPath}`, analyzerIssueCount: 0, output: '', outputTruncated: false, outputs: {}, checks: [], allChecksPassed: false, checksEvaluated: false }, 1);
       }
       const outputs = {};
       for (const name of outputNames) outputs[name] = 14;
       const checkFailed = process.env.FAKE_MATLAB_CHECK_FAIL === '1';
       const checks = checkNames.map((name) => ({ name, passed: !checkFailed }));
-      emit({
+      const payload = {
         ok: !checkFailed,
         type: 'fake',
         phase: checkFailed ? 'validation' : 'completed',
         program: programPath,
         analyzerIssueCount: 0,
         output: '[fake-matlab] simulation executed\n',
+        outputTruncated: false,
         outputs,
         checks,
         allChecksPassed: !checkFailed,
+        checksEvaluated: true,
         ...(checkFailed ? { error: 'fake: simulation assertion failed' } : {}),
-      }, checkFailed ? 1 : 0);
+      };
+      if (process.env.FAKE_MATLAB_CHECKS_EVALUATED === '0') payload.checksEvaluated = false;
+      if (process.env.FAKE_MATLAB_CHECKS_EVALUATED === 'missing') delete payload.checksEvaluated;
+      emit(payload, checkFailed ? 1 : 0);
     }
     if (header === '% stepcode-matlab-program-runner') {
       const programM = /scpProgramPath = '((?:[^']|'')+)';/.exec(content);
@@ -219,6 +225,7 @@ function oneShot(payload) {
         program: programPath,
         analyzerIssueCount: 0,
         output: runRequested ? '[fake-matlab] program executed\n' : '',
+        outputTruncated: false,
       });
     }
     const outM = /\bout=(\S+)/.exec(header);

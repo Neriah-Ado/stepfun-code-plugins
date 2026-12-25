@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * step-matlab-plot MCP server v1.2.0（stdio JSON-RPC，零依赖；协议与 @modelcontextprotocol/sdk 兼容）。
+ * step-matlab-plot MCP server v1.2.1（stdio JSON-RPC，零依赖；协议与 @modelcontextprotocol/sdk 兼容）。
  * 工具：matlab_env / matlab_plot_types / matlab_plot / matlab_plot_many / matlab_run / matlab_write_code / matlab_simulate / matlab_figure_ls / matlab_figure_read。
  * 安全：matlab_run 默认 dry-run，confirm=true 才执行（G3）；图表名/路径白名单（C-05）；
  *       长输出尾截断（C5）；MATLAB 缺失给安装指引。
@@ -86,7 +86,7 @@ function uniqueBuild(spec, outDir, taken = null, reserve = false) {
     const finalName = nameCheck.value;
     const clash = Boolean(taken?.has(finalName) || reserved?.has(finalName));
     const outFile = `${outDir.replace(/\\/g, '/')}/${finalName}.${fmt}`;
-    if ((!existsSync(outFile) && !clash) || (spec.overwrite === true && !clash)) {
+    if ((!existsSync(outFile) && !clash) || (spec.overwrite === true && i === 1 && !clash)) {
       chosen = { ...spec, name: finalName };
       break;
     }
@@ -253,6 +253,9 @@ async function handlePlot(args) {
   }
   if (run.error === 'matlab-not-found') return { error: 'matlab-not-found', guidance: run.guidance };
   if (run.timedOut) return { error: 'timeout', name, format, outFile, message: run.message, script: scriptPath };
+  if (run.error) {
+    return { error: run.error, name, format, outFile, mode: run.mode, message: run.message, mayHaveExecuted: run.mayHaveExecuted, script: scriptPath };
+  }
   const res = run.result;
   if (res && res.ok === false) {
     const cls = classifyMatlabError(res.error ?? '');
@@ -365,7 +368,7 @@ async function handleWriteCode(args) {
     analyzerIssues: analyzerIssues.slice(0, 200),
     analyzerIssuesTruncated: analyzerIssues.length > 200,
     output: output.lines,
-    outputTruncated: output.truncated,
+    outputTruncated: output.truncated || result.outputTruncated === true,
     script: runnerPath,
   };
 }
@@ -438,12 +441,13 @@ async function handleSimulate(args) {
       outputs: result.outputs ?? {},
       checks: result.checks ?? [],
       allChecksPassed: result.allChecksPassed === true,
+      checksEvaluated: result.checksEvaluated === true,
       stdout: stdout.lines,
       stderr: stderr.lines,
     };
   }
-  if (result.phase !== 'completed' || result.allChecksPassed !== true) {
-    return { error: 'unexpected-result', ...fileInfo, written: true, script: runnerPath, phase: result.phase ?? null, allChecksPassed: result.allChecksPassed === true, reason: '仿真未返回 completed 且全部断言通过的结果' };
+  if (result.phase !== 'completed' || result.checksEvaluated !== true || result.allChecksPassed !== true) {
+    return { error: 'unexpected-result', ...fileInfo, written: true, script: runnerPath, phase: result.phase ?? null, allChecksPassed: result.allChecksPassed === true, checksEvaluated: result.checksEvaluated === true, reason: '仿真未返回 completed 且全部断言通过的结果' };
   }
 
   const output = tailLines(result.output ?? '', 200);
@@ -460,8 +464,9 @@ async function handleSimulate(args) {
     outputs: result.outputs ?? {},
     checks: result.checks ?? [],
     allChecksPassed: true,
+    checksEvaluated: result.checksEvaluated === true,
     output: output.lines,
-    outputTruncated: output.truncated,
+    outputTruncated: output.truncated || result.outputTruncated === true,
     script: runnerPath,
   };
 }
@@ -512,6 +517,9 @@ async function handlePlotMany(args) {
     releaseBuilt();
   }
   if (run.error === 'matlab-not-found') return { error: 'matlab-not-found', guidance: run.guidance };
+  if (run.error && !run.timedOut) {
+    return { mode: run.mode, error: run.error, message: run.message, mayHaveExecuted: run.mayHaveExecuted, okCount: 0, total: built.length };
+  }
   // 逐图 sidecar 兜底：RESULT 行丢失时（如 daemon 输出缓冲）仍能拿到每图结果；
   // 超时路径也走同一汇总——已落盘的图照常汇报，不丢结果
   const collected = collectFigures(built, scriptPaths, run, startedAt);
@@ -536,7 +544,7 @@ function collectFigures(built, scriptPaths, run, startedAt = Date.now()) {
     const sc = readSidecar(p);
     if (sc?.name) sidecarResults.set(sc.name, sc);
   }
-  const jobError = run.result?.error ?? run.matlabError ?? null;
+  const jobError = run.result?.error ?? run.matlabError ?? run.error ?? null;
   const figures = [];
   built.forEach((b, bi) => {
     const res = (run.results ?? []).find((r) => r && r.name === b.name) ?? sidecarResults.get(b.name) ?? null;

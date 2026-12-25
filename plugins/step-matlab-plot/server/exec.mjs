@@ -176,18 +176,32 @@ async function runOnce(bin, args, { timeoutMs = 300000, env } = {}) {
   };
 }
 
-/** 执行 .m 脚本：优先 -batch（R2019a+），CLI 不支持时回退 -nodisplay -nosplash -r */
+function isBatchUnsupported(text) {
+  return /(?:unrecognized|invalid|unknown)\s+option\s*:?\s*['"]?-batch\b/i.test(text)
+    || /['"]?-batch['"]?\s*:\s*(?:unrecognized|invalid|unknown)\s+option\b/i.test(text)
+    || /(?:option\s+)?not recognized\s*:?\s*['"]?-batch\b/i.test(text);
+}
+
+const batchSupportByBin = new Map();
+
+/** 执行 .m 脚本：用独立能力探测选择 -batch 或旧版 -r，绝不根据用户脚本输出回退。 */
 export async function runScript(scriptPath, { timeoutMs = 300000, env = process.env } = {}) {
   const bin = resolveMatlabBin(env);
   if (!bin.available) return { error: 'matlab-not-found', guidance: bin.guidance ?? INSTALL_GUIDANCE };
   const cap = Math.max(1000, Math.min(Math.floor(Number(timeoutMs) || 300000), 600000));
   // -batch 的参数是 MATLAB 语句：路径必须经 run() 执行，直接传路径会被当成表达式求值而报错
   const stmt = `run('${String(scriptPath).replace(/\\/g, '/').replace(/'/g, "''")}')`;
-  let r = await runOnce(bin.bin, ['-batch', stmt], { timeoutMs: cap, env });
-  if (r.missing) return { error: 'matlab-not-found', guidance: INSTALL_GUIDANCE, stderr: r.stderr };
-  if (r.code !== 0 && /unrecognized|not recognized|invalid option/i.test(`${r.stdout}\n${r.stderr}`)) {
-    r = await runOnce(bin.bin, ['-nodisplay', '-nosplash', '-r', `${stmt}; exit;`], { timeoutMs: cap, env });
+  let batchSupported = batchSupportByBin.get(bin.bin);
+  if (batchSupported === undefined) {
+    const probe = await runOnce(bin.bin, ['-batch', 'disp(1)'], { timeoutMs: Math.min(cap, 60000), env });
+    if (probe.missing) return { error: 'matlab-not-found', guidance: INSTALL_GUIDANCE, stderr: probe.stderr };
+    batchSupported = probe.code === 0 || !isBatchUnsupported(`${probe.stdout}\n${probe.stderr}`);
+    if (!env.MATLAB_MATE_FAKE) batchSupportByBin.set(bin.bin, batchSupported);
   }
+  let r = batchSupported
+    ? await runOnce(bin.bin, ['-batch', stmt], { timeoutMs: cap, env })
+    : await runOnce(bin.bin, ['-nodisplay', '-nosplash', '-r', `${stmt}; exit;`], { timeoutMs: cap, env });
+  if (r.missing) return { error: 'matlab-not-found', guidance: INSTALL_GUIDANCE, stderr: r.stderr };
   const result = parseResultLine(r.stdout);
   return {
     exitCode: r.code,
@@ -299,6 +313,7 @@ export async function execScript(scriptPath, { outDir, timeoutMs = 300000, env =
         mode: 'session',
         error: 'matlab-session-died-after-claim',
         message: '作业已被 daemon 认领后会话死亡，可能已执行；按配置不重试不回退',
+        mayHaveExecuted: true,
       };
     }
     if (forced) {
@@ -311,6 +326,7 @@ export async function execScript(scriptPath, { outDir, timeoutMs = 300000, env =
         message: s?.mayHaveExecuted
           ? 'MATLAB_MATE_SESSION=always：作业已被 daemon 认领后会话死亡，可能已执行，按配置不重试不回退'
           : 'MATLAB_MATE_SESSION=always：会话不可用，按配置不进行一次性回退',
+        mayHaveExecuted: s?.mayHaveExecuted === true,
       };
     }
     // sessionDied：回退一次性模式（下面）

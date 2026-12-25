@@ -28,6 +28,11 @@ export const PLOT_TYPES = {
   heatmap:  { data: ['z'], opt: ['x', 'y'], desc: '热力图（z 为矩阵，x/y 为标签）' },
 };
 
+const FILE_DATA_TYPES = new Set([
+  'line', 'scatter', 'bar', 'barh', 'histogram', 'area', 'pie',
+  'stem', 'stairs', 'loglog', 'semilogx', 'semilogy',
+]);
+
 const fmtNum = (n) => (Object.is(n, -0) ? '0' : String(n));
 
 /** 纯数字序列 1, 2, 3（不带括号） */
@@ -382,6 +387,9 @@ export function validateSpec(spec) {
   const data = spec.data;
   if (!data || typeof data !== 'object' || Array.isArray(data)) return fail('spec.data 必须是对象');
   const fromFile = data.csv !== undefined || data.json !== undefined;
+  if (fromFile && !FILE_DATA_TYPES.has(type)) {
+    return fail(`图形 ${type} 不支持 data.csv/json；请使用内联数据`);
+  }
   for (const key of PLOT_TYPES[type].data) {
     if (data[key] === undefined || data[key] === null) {
       // csv/json 模式下 y 来自文件，其余必需字段仍须内联提供

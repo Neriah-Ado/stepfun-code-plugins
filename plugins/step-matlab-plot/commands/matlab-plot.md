@@ -30,7 +30,7 @@ argument-hint: [图形类型] [数据描述]
 1. 生成完整仿真脚本，明确 `outputs` 与 `checks`，先调用 `matlab_simulate` 获取 dry-run 预览。
 2. 展示模型、脚本要点、输出变量和断言，等待用户确认执行。
 3. 确认后调用 `matlab_simulate`：`confirm: true`。
-4. 只有 `ok: true`、`phase: completed`、`allChecksPassed: true` 才报告成功；否则根据 `preflight`/`runtime`/`output`/`validation` 诊断修复并重新预览，最多 3 轮。
+4. 只有 `ok: true`、`phase: completed`、`checksEvaluated: true`、`allChecksPassed: true` 才报告成功；否则根据 `preflight`/`runtime`/`output`/`validation` 诊断修复并重新预览，最多 3 轮。
 5. 每轮执行都必须重新确认，最终汇报文件路径、SHA-256、采集变量和逐条断言状态。
 
 ## 红线

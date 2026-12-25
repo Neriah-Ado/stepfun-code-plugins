@@ -10,6 +10,11 @@ const MAX_CHECKS = 64;
 const MAX_EXPRESSION_CHARS = 4000;
 const MAX_OUTPUT_JSON_CHARS = 1000000;
 const MAX_TOTAL_OUTPUT_JSON_CHARS = 8000000;
+const MATLAB_KEYWORDS = new Set([
+  'break', 'case', 'catch', 'classdef', 'continue', 'else', 'elseif', 'end',
+  'for', 'function', 'global', 'if', 'otherwise', 'parfor', 'persistent',
+  'return', 'spmd', 'switch', 'try', 'while', 'arguments',
+]);
 
 function fail(reason) { return { ok: false, reason }; }
 
@@ -22,7 +27,9 @@ export function assertOutputNames(outputs) {
     if (typeof name !== 'string' || !OUTPUT_NAME_RE.test(name)) {
       return fail(`非法 MATLAB 输出变量名：${String(name)}`);
     }
-    if (/^scp_/.test(name) || name === 'ans') return fail(`输出变量名保留给 runner：${name}`);
+    if (/^scp/.test(name) || name === 'ans') return fail(`输出变量名保留给 runner：${name}`);
+    if (name.length > 63) return fail(`输出变量名超过 MATLAB 的 63 字符上限：${name}`);
+    if (MATLAB_KEYWORDS.has(name)) return fail(`输出变量名不能是 MATLAB 关键字：${name}`);
     if (seen.has(name)) return fail(`重复的输出变量名：${name}`);
     seen.add(name);
   }
@@ -41,7 +48,7 @@ export function assertSimulationChecks(checks) {
     if (name.length > 128 || /[\r\n\t\u0000-\u001f]/.test(name)) return fail(`checks[${i}].name 含控制字符或超过 128 字符`);
     if (typeof check.expression !== 'string' || !check.expression.trim()) return fail(`checks[${i}].expression 必须是非空 MATLAB 逻辑表达式`);
     if (check.expression.length > MAX_EXPRESSION_CHARS) return fail(`checks[${i}].expression 超过 ${MAX_EXPRESSION_CHARS} 字符`);
-    if (check.expression.includes('\0')) return fail(`checks[${i}].expression 含有 NUL 控制字符`);
+    if (/[\r\n\t\u0000-\u001f]/.test(check.expression)) return fail(`checks[${i}].expression 含有控制字符`);
     normalized.push({ name, expression: check.expression });
   }
   return { ok: true, value: normalized };
@@ -55,6 +62,7 @@ function matlabCellStr(values) {
 export function buildSimulationRunner(programPath, { outputs = [], checks = [] } = {}) {
   const p = String(programPath).replace(/\\/g, '/').replace(/'/g, "''");
   const runStmt = `run('${p}')`;
+  const runInBase = `evalin('base', ${matlabStr(runStmt)})`;
   const checkNames = checks.map((c) => c.name);
   const checkExpressions = checks.map((c) => c.expression);
   return `${SIMULATION_RUNNER_HEADER}
@@ -62,13 +70,18 @@ scpProgramPath = ${matlabStr(String(programPath).replace(/\\/g, '/'))};
 scpOutputNames = ${matlabCellStr(outputs)};
 scpCheckNames = ${matlabCellStr(checkNames)};
 scpCheckExpressions = ${matlabCellStr(checkExpressions)};
+scpResult = scpRunSimulation(scpProgramPath, scpOutputNames, scpCheckNames, scpCheckExpressions);
+
+function scpResult = scpRunSimulation(scpProgramPath, scpOutputNames, scpCheckNames, scpCheckExpressions)
 scpIssueData = {};
 scpIssueCount = 0;
 scpOutput = '';
+scpOutputTruncated = false;
 scpOutputData = struct();
 scpTotalOutputChars = 0;
 scpCheckData = {};
-scpAllChecksPassed = true;
+scpAllChecksPassed = false;
+scpChecksEvaluated = false;
 scpOk = true;
 scpPhase = 'completed';
 scpError = '';
@@ -87,7 +100,8 @@ catch scpErrInfo
   scpError = scpErrInfo.message;
   scpIdentifier = scpErrInfo.identifier;
 end
-fprintf('STEPCODE_MATLAB_ANALYZER:%s\\n', jsonencode(scpIssueData));
+scpAnalyzerData = scpIssueData(1:min(200, end));
+fprintf('STEPCODE_MATLAB_ANALYZER:%s\\n', jsonencode(scpAnalyzerData));
 if scpOk
   scpSyntaxError = false;
   for scpI = 1:scpIssueCount
@@ -101,7 +115,8 @@ if scpOk
 end
 if scpOk
   try
-    scpOutput = evalc(${matlabStr(runStmt)});
+    scpOutput = evalc(${matlabStr(runInBase)});
+    [scpOutput, scpOutputTruncated] = scpLimitOutput(scpOutput);
   catch scpErrInfo
     scpOk = false;
     scpPhase = 'runtime';
@@ -112,10 +127,12 @@ if scpOk
 end
 if scpOk
   try
+    scpBaseVariables = evalin('base', 'whos');
+    scpBaseNames = {scpBaseVariables.name};
     for scpI = 1:numel(scpOutputNames)
       scpName = scpOutputNames{scpI};
-      if ~exist(scpName, 'var'), error('缺少输出变量：%s', scpName); end
-      scpValue = eval(scpName);
+      if ~any(strcmp(scpBaseNames, scpName)), error('缺少输出变量：%s', scpName); end
+      scpValue = evalin('base', scpName);
       if ~scpFiniteJsonValue(scpValue), error('输出变量 %s 含有 NaN/Inf 或不受支持类型', scpName); end
       scpEncoded = jsonencode(scpValue);
       if numel(scpEncoded) > ${MAX_OUTPUT_JSON_CHARS}, error('输出变量 %s 的 JSON 表示超过 %d 字符', scpName, ${MAX_OUTPUT_JSON_CHARS}); end
@@ -131,10 +148,12 @@ if scpOk
   end
 end
 if scpOk
+  scpChecksEvaluated = true;
+  scpAllChecksPassed = true;
   for scpI = 1:numel(scpCheckExpressions)
     scpCheckName = scpCheckNames{scpI};
     try
-      scpCheckValue = eval(scpCheckExpressions{scpI});
+      scpCheckValue = evalin('base', scpCheckExpressions{scpI});
       if ~isscalar(scpCheckValue) || ~(islogical(scpCheckValue) || (isnumeric(scpCheckValue) && isfinite(scpCheckValue) && ismember(scpCheckValue, [0 1])))
         error('断言必须返回标量逻辑值或 0/1');
       end
@@ -155,7 +174,8 @@ if scpOk
 end
 scpResult = struct('ok', scpOk, 'phase', scpPhase, ...
   'program', scpProgramPath, 'analyzerIssueCount', scpIssueCount, ...
-  'output', scpOutput, 'allChecksPassed', scpAllChecksPassed);
+  'output', scpOutput, 'outputTruncated', scpOutputTruncated, ...
+  'allChecksPassed', scpAllChecksPassed, 'checksEvaluated', scpChecksEvaluated);
 scpResult.outputs = scpOutputData;
 scpResult.checks = scpCheckData;
 if ~scpOk
@@ -163,7 +183,26 @@ if ~scpOk
   scpResult.identifier = scpIdentifier;
   scpResult.errorLine = scpErrorLine;
 end
-fprintf('STEPCODE_MATLAB_RESULT:%s\\n', jsonencode(scpResult));
+scpEncodedResult = jsonencode(scpResult);
+if numel(unicode2native(scpEncodedResult, 'UTF-8')) > 7500000
+  scpResult = struct('ok', false, 'phase', 'output', ...
+    'program', scpProgramPath, 'analyzerIssueCount', scpIssueCount, ...
+    'output', scpOutput, 'outputTruncated', scpOutputTruncated, ...
+    'allChecksPassed', false, 'checksEvaluated', scpChecksEvaluated, ...
+    'error', '仿真结果超过 7500000 字节传输上限', 'identifier', '', 'errorLine', []);
+  scpResult.outputs = struct();
+  scpResult.checks = {};
+  scpEncodedResult = jsonencode(scpResult);
+end
+fprintf('STEPCODE_MATLAB_RESULT:%s\\n', scpEncodedResult);
+end
+
+function [scpText, scpTruncated] = scpLimitOutput(scpText)
+scpTruncated = numel(scpText) > 200000;
+if scpTruncated
+  scpText = scpText(end - 199999:end);
+end
+end
 
 function tf = scpFiniteJsonValue(value)
 tf = false;

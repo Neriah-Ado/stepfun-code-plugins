@@ -32,7 +32,7 @@ description: MATLAB 画图、程序编写与自主仿真方法论：结构化规
 1. 先用 `matlab_env` 确认 MATLAB 可用；把用户需求转成完整仿真脚本，并明确需要采集的 `outputs` 与验证条件的 `checks`。
 2. 调用 `matlab_simulate`，不传 `confirm`，获得 dry-run 预览。向用户展示模型、脚本要点、输出变量和断言，等待执行确认。
 3. 用户确认后，以 `confirm: true` 调用 `matlab_simulate`。只有 `ok: true`、`phase: completed`、`allChecksPassed: true` 且哈希校验通过时才报告仿真成功。
-4. 若返回 `preflight`、`runtime`、`output` 或 `validation`，读取 `matlabError`、`identifier`、`errorLine`、`outputs` 与 `checks`，修复脚本或断言后重新预览并执行，最多 3 轮。
+4. 只有 `ok: true`、`phase: completed`、`checksEvaluated: true` 且 `allChecksPassed: true` 才报告仿真成功。若返回 `preflight`、`runtime`、`output` 或 `validation`，读取 `matlabError`、`identifier`、`errorLine`、`outputs` 与 `checks`，修复脚本或断言后重新预览并执行，最多 3 轮。
 5. 每轮执行都必须重新传 `confirm: true`，不得批量确认。最终汇报仿真文件路径、SHA-256、采集变量、逐条断言状态和诊断信息。
 
 ## 标准流程（规格 → 出图 → 视觉验证）
@@ -73,6 +73,8 @@ description: MATLAB 画图、程序编写与自主仿真方法论：结构化规
 }
 ```
 
+`data.csv` / `data.json` 仅支持 line、scatter、bar/barh、histogram、area、pie、stem/stairs 和 log 族；errorbar、boxplot、surf、heatmap 必须使用内联数据。
+
 ## 样式属性支持矩阵
 
 不同图形的句柄属性不同，生成期按矩阵分派；不支持的属性**忽略并在 `warnings` 告警**（不会报错）。`style.markerSize` 仅对 scatter 生效，用于其他图形会告警忽略：
@@ -107,7 +109,7 @@ description: MATLAB 画图、程序编写与自主仿真方法论：结构化规
 - 中文 Windows 上 MATLAB 按 GBK 输出，exec 层已做 UTF-8→GBK 回退解码；图表内中文由 MATLAB 字体决定，缺字形时改用英文标签。
 - 超时：默认 300 s（冷启动 20-90 s，会话模式下仅首次），`timeoutMs` 最大 600 s；长输出只回传尾部 200 行。
 - **信任边界**：`figures/.session/`（queue/results/scripts）属本地信任边界——对该目录有写权限等同本机代码执行（daemon 会执行其中 job 代码）。多用户/不受信进程可写的输出目录请设 `MATLAB_MATE_SESSION=never`。
-- **结果字段**：`mode`（session/oneshot）、`analyzer`（Code Analyzer 问题计数，执行前预检）、`bytes`（产物字节数）、`warnings`（被忽略的样式属性）。
+- **结果字段**：`mode`（session/oneshot）、`analyzer`（Code Analyzer 问题计数，执行前预检）、`bytes`（产物字节数）、`warnings`（被忽略的样式属性）。程序/仿真另有 `outputTruncated`；仿真另有 `checksEvaluated`，早期失败时不得把它当作“断言已执行”。
 
 ## 与视觉验证闭环
 

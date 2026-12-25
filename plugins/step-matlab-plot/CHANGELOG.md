@@ -1,5 +1,30 @@
 # CHANGELOG
 
+## [1.2.1] - 2026-12-25
+
+### Fixed
+
+- 使用与用户代码无关的 `-batch` 能力探测并缓存结果，普通运行期错误或伪装 CLI 错误的用户输出不再导致重复执行。
+- 一次性程序/仿真 runner 改用局部函数保存控制状态，用户代码在 `base` 工作区执行，避免 `scpCheckExpressions` 等变量覆盖断言和结果。
+- 仿真新增 `checksEvaluated`，区分断言未执行与执行后失败；输出变量保留前缀、63 字符长度和 MATLAB 关键字校验与 runner 对齐。
+- MATLAB 输出在 RESULT 序列化前保留尾部 200000 字符，Analyzer 最多返回 200 条；完整 RESULT 超过 7500000 字节时返回结构化错误。
+- `overwrite: true` 只覆盖用户指定的原始文件名，不再覆盖批量自动分配的 `name-2` 等既有文件。
+- `data.csv` / `data.json` 按图形类型显式支持或拒绝，避免 errorbar 无可用输入以及 heatmap/surf/boxplot 引用未赋值变量。
+- MCP 工具层透传 `session-unavailable`、`matlab-session-died-after-claim` 等会话错误和 `mayHaveExecuted` 语义；仿真成功门禁强制要求 `checksEvaluated: true`。
+
+### Changed
+
+- 清单声明 `tool_timeout_sec: 660`，与最长 600 秒执行超时对齐。
+- CI 在 Windows/macOS/Linux、Node.js 18/22 上运行插件单测和 fake MCP 冒烟。
+
+### Verification
+
+- `node --test server/lib.test.mjs`：104/104 通过。
+- `node server/smoke.mjs`：23/23 通过（fake 缝，9 个 MCP 工具）。
+- `node server/program-real-check.mjs`：7/7 通过（MATLAB R2026a Update 5）。
+- `node server/simulation-real-check.mjs`：11/11 通过（MATLAB R2026a Update 5）。
+- `node server/real-optimization-check.mjs`：8/8 通过（MATLAB R2026a Update 5）。
+
 ## [1.2.0] - 2026-12-11
 
 ### Added

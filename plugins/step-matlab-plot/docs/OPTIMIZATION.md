@@ -47,7 +47,13 @@
 
 ## 3.5 信任边界
 
-（queue/results/scripts）属于**本地信任边界**：daemon 会执行其中 job 的代码，对该目录有写权限者等同获得本机代码执行（与 G3 确认后的 matlab_run 同级）。同 id 预放的伪造结果不在防护范围。fake 缝不模拟 cancel 协议（仅 queue/results/heartbeat/stop）。
+（queue/results/scripts）属于**本地信任边界**：daemon 会执行其中 job 的代码，对该目录有写权限者等同获得本机代码执行（与 G3 确认后的 matlab_run 同级）。同 id 预放的伪造结果不在防护范围。fake 缝支持 queue/results/heartbeat/stop、cancel 与 `.run` 认领协议。
+
+### 3.6 一次性 runner 隔离与输出预算（v1.2.1）
+
+- 用户程序和仿真脚本在一次性 MATLAB 进程的 `base` 工作区执行；runner 的控制状态保存在局部函数工作区，避免 `scpCheckExpressions` 等用户变量覆盖断言或结果状态。
+- 仿真断言通过 `checksEvaluated` 区分“尚未执行”和“执行后失败”；早期失败不再返回具有误导性的 `allChecksPassed: true`。
+- MATLAB 输出在 `jsonencode` 前保留尾部 200000 字符，Analyzer 最多返回 200 条；完整 RESULT 超过 7500000 字节时返回结构化错误，不再让 Node 截断 JSON 后丢失结果。
 
 ## 4. 兼容与开关
 

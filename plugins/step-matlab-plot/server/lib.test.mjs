@@ -8,6 +8,7 @@ import { mkdtempSync, writeFileSync, existsSync, mkdirSync, readFileSync, readdi
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   PLOT_TYPES, buildPlotScript, validateSpec,
   parseResultLine, classifyMatlabError, runScript, execScript, execInSession, readFigure, readFigureAsync, listFigures, readSidecar,
@@ -21,7 +22,8 @@ import { countInlineNumbers } from './validate.mjs';
 import { MAX_CAPTURE_BYTES } from './exec.mjs';
 
 const OUT = join(mkdtempSync(join(tmpdir(), 'matlab-plot-test-')), 'figures');
-process.env.MATLAB_MATE_FAKE = join(import.meta.dirname, 'fake-matlab.mjs');
+const TEST_DIR = fileURLToPath(new URL('.', import.meta.url));
+process.env.MATLAB_MATE_FAKE = join(TEST_DIR, 'fake-matlab.mjs');
 
 // ---------- 校验 ----------
 test('assertFigureName：合法名/穿越/前导横线/扩展名剥离', () => {
@@ -173,6 +175,9 @@ test('assertOutputNames：合法变量名、重复与非法名', () => {
   assert.equal(assertOutputNames('result').ok, false);
   assert.equal(assertOutputNames(['1bad']).ok, false);
   assert.equal(assertOutputNames(['scp_ok']).ok, false);
+  assert.equal(assertOutputNames(['scpOutput']).ok, false);
+  assert.equal(assertOutputNames(['a'.repeat(64)]).ok, false);
+  assert.equal(assertOutputNames(['for']).ok, false);
   assert.equal(assertOutputNames(['ans']).ok, false);
   assert.equal(assertOutputNames(['x', 'x']).ok, false);
   assert.equal(assertOutputNames(Array.from({ length: 65 }, (_, i) => `v${i}`)).ok, false);
@@ -185,6 +190,7 @@ test('assertSimulationChecks：默认名、控制字符与表达式校验', () =
   assert.equal(assertSimulationChecks([{ name: 'bad\nname', expression: 'true' }]).ok, false);
   assert.equal(assertSimulationChecks([{ name: 'x', expression: '' }]).ok, false);
   assert.equal(assertSimulationChecks([{ name: 'x', expression: 'true\0' }]).ok, false);
+  assert.equal(assertSimulationChecks([{ name: 'x', expression: 'true\n' }]).ok, false);
 });
 
 test('buildSimulationRunner：输出采集、断言与路径转义', () => {
@@ -196,7 +202,8 @@ test('buildSimulationRunner：输出采集、断言与路径转义', () => {
   assert.match(code, /scpProgramPath = 'C:\/tmp\/a''b\/sim.m';/);
   assert.match(code, /scpOutputNames = \{'result'\};/);
   assert.match(code, /scpCheckExpressions = \{'result == 14'\};/);
-  assert.match(code, /exist\(scpName, 'var'\)/);
+  assert.match(code, /evalin\('base', 'whos'\)/);
+  assert.match(code, /evalin\('base', scpCheckExpressions\{scpI\}\)/);
   assert.match(code, /scpAllChecksPassed/);
   assert.match(code, /STEPCODE_MATLAB_RESULT/);
   assert.doesNotMatch(code, /exit\(/);
@@ -548,7 +555,7 @@ test('V1.0.3：groot 白底默认值', () => {
 });
 
 test('V1.0.3：exec 不再对 mayHaveExecuted 静默重跑', () => {
-  const src = readFileSync(join(import.meta.dirname, 'exec.mjs'), 'utf8');
+  const src = readFileSync(join(TEST_DIR, 'exec.mjs'), 'utf8');
   assert.match(src, /matlab-session-died-after-claim/);
   assert.match(src, /可能已执行；按配置不重试不回退/);
 });
@@ -800,10 +807,10 @@ test('会话：批量合并执行返回逐图结果', async () => {
 
 // ---------- V1.0.7 优化回归 ----------
 function startMcp(outDir, extraEnv = {}) {
-  const child = spawn(process.execPath, [join(import.meta.dirname, 'index.mjs')], {
+  const child = spawn(process.execPath, [join(TEST_DIR, 'index.mjs')], {
     env: {
       ...process.env,
-      MATLAB_MATE_FAKE: join(import.meta.dirname, 'fake-matlab.mjs'),
+      MATLAB_MATE_FAKE: join(TEST_DIR, 'fake-matlab.mjs'),
       MATLAB_MATE_SESSION: 'never',
       MATLAB_MATE_OUTDIR: outDir,
       ...extraEnv,
@@ -1122,4 +1129,144 @@ test('回归：超大 sidecar 不被全量读取', () => {
   const p = scriptPathFor(OUT, 'huge-sidecar');
   writeFileSync(`${p}.result.json`, 'x'.repeat(1024 * 1024 + 1), 'utf8');
   assert.equal(readSidecar(p), null);
+});
+
+// ---------- V1.2.1 正确性回归 ----------
+test('回归：-batch 能力探测不受用户输出影响，旧 CLI 选项错误仍回退', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mp-batch-fallback-'));
+  const fake = join(dir, 'fake-cli.mjs');
+  const log = join(dir, 'calls.jsonl');
+  writeFileSync(fake, `import { appendFileSync } from 'node:fs';
+appendFileSync(process.env.AUDIT_LOG, JSON.stringify(process.argv.slice(2)) + '\\n');
+const isRun = process.argv.slice(2).some((arg) => arg.includes("run('"));
+if (process.argv.includes('-batch') && (isRun || process.env.FAKE_MATLAB_PROBE_FAIL === '1')) {
+  console.error(process.env.FAKE_MATLAB_ERROR);
+  process.exit(1);
+}
+process.exit(0);
+`, 'utf8');
+  const script = join(dir, 'case.m');
+  writeFileSync(script, 'disp(1);\n', 'utf8');
+  const runWith = async (message, probeFail = false) => {
+    writeFileSync(log, '', 'utf8');
+    const result = await runScript(script, {
+      timeoutMs: 5000,
+      env: { ...process.env, MATLAB_MATE_FAKE: fake, AUDIT_LOG: log, FAKE_MATLAB_ERROR: message, FAKE_MATLAB_PROBE_FAIL: probeFail ? '1' : '0' },
+    });
+    const calls = readFileSync(log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+    return { result, calls };
+  };
+  const runtime = await runWith("Unrecognized function or variable 'missing'");
+  assert.equal(runtime.calls.length, 2);
+  assert.equal(runtime.calls.filter((args) => args.some((arg) => arg.includes("run('"))).length, 1);
+  assert.equal(runtime.result.exitCode, 1);
+  const mimic = await runWith('unrecognized option: -batch');
+  assert.equal(mimic.calls.length, 2);
+  assert.equal(mimic.calls[1][0], '-batch');
+  const legacy = await runWith('unrecognized option: -batch', true);
+  assert.equal(legacy.calls.length, 2);
+  assert.deepEqual(legacy.calls[1].slice(0, 3), ['-nodisplay', '-nosplash', '-r']);
+});
+
+test('回归：文件数据通道按图形类型显式支持或拒绝', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mp-file-type-matrix-'));
+  const csv = join(dir, 'data.csv');
+  const json = join(dir, 'data.json');
+  writeFileSync(csv, '1,2\n3,4\n', 'utf8');
+  writeFileSync(json, '{"y":[1,2]}', 'utf8');
+  const supported = ['line', 'scatter', 'bar', 'barh', 'histogram', 'area', 'pie', 'stem', 'stairs', 'loglog', 'semilogx', 'semilogy'];
+  for (const file of [csv, json]) {
+    for (const type of supported) {
+      const r = buildPlotScript({ type, data: { [file.endsWith('.csv') ? 'csv' : 'json']: file } }, dir);
+      assert.equal(r.ok, true, `${type} 应支持文件数据：${r.reason ?? ''}`);
+    }
+  }
+  const rejected = [
+    { type: 'errorbar', data: { y: [1, 2], err: [0.1, 0.1], csv } },
+    { type: 'heatmap', data: { z: [[1, 2], [3, 4]], csv } },
+    { type: 'surf', data: { z: [[1, 2], [3, 4]], json } },
+    { type: 'boxplot', data: { groups: [[1, 2], [3, 4]], csv } },
+  ];
+  for (const spec of rejected) assert.equal(buildPlotScript(spec, dir).ok, false, `${spec.type} 应拒绝文件数据`);
+});
+
+test('回归：runner 使用 base 工作区隔离并在序列化前限制输出', () => {
+  const program = buildProgramRunner(join(OUT, 'isolated.m'), { run: true });
+  const simulation = buildSimulationRunner(join(OUT, 'isolated-simulation.m'), {
+    outputs: ['result'], checks: [{ name: 'must_fail', expression: 'result == 2' }],
+  });
+  for (const code of [program, simulation]) {
+    assert.match(code, /evalin\(''base''/);
+    assert.match(code, /scpLimitOutput/);
+    assert.match(code, /7500000/);
+    assert.equal((code.match(/STEPCODE_MATLAB_RESULT/g) ?? []).length, 1);
+  }
+  assert.match(simulation, /scpChecksEvaluated/);
+});
+
+test('回归：批量 overwrite 不覆盖自动编号的既有文件', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'mp-overwrite-suffix-'));
+  const existing = join(out, 'same-2.png');
+  writeFileSync(existing, 'keep-existing', 'utf8');
+  const m = startMcp(out, { MATLAB_MATE_SESSION: 'always', FAKE_MATLAB_IDLE_MS: '120000' });
+  try {
+    await m.rpc('initialize', {});
+    const spec = { type: 'line', name: 'same', overwrite: true, data: { y: [1, 2, 3] } };
+    const response = await m.rpc('tools/call', { name: 'matlab_plot_many', arguments: { specs: [spec, spec] } });
+    const payload = response.result.structuredContent;
+    assert.equal(payload.okCount, 2, JSON.stringify(payload));
+    assert.deepEqual(payload.figures.map((f) => f.name), ['same', 'same-3']);
+    assert.equal(readFileSync(existing, 'utf8'), 'keep-existing');
+  } finally {
+    await m.close();
+  }
+});
+
+test('回归：MCP 工具层透传 session-unavailable', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'mp-session-error-'));
+  const m = startMcp(out, { MATLAB_MATE_SESSION: 'always', MATLAB_MATE_FAKE: join(out, 'missing-fake.mjs') });
+  try {
+    await m.rpc('initialize', {});
+    const response = await m.rpc('tools/call', {
+      name: 'matlab_plot', arguments: { spec: { type: 'line', name: 'forced', data: { y: [1, 2] } } },
+    });
+    assert.equal(response.result.structuredContent.error, 'session-unavailable');
+  } finally {
+    await m.close();
+  }
+});
+
+test('回归：MCP 工具层保留认领后死亡的 mayHaveExecuted', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'mp-session-after-claim-'));
+  const m = startMcp(out, { MATLAB_MATE_SESSION: 'always', FAKE_MATLAB_DIE_AFTER_CLAIM: '1', FAKE_MATLAB_IDLE_MS: '120000' });
+  try {
+    await m.rpc('initialize', {});
+    const response = await m.rpc('tools/call', {
+      name: 'matlab_plot', arguments: { spec: { type: 'line', name: 'after-claim', data: { y: [1, 2] } } },
+    });
+    const payload = response.result.structuredContent;
+    assert.equal(payload.error, 'matlab-session-died-after-claim');
+    assert.equal(payload.mayHaveExecuted, true);
+  } finally {
+    await m.close();
+  }
+});
+
+test('回归：checksEvaluated 缺失或 false 时仿真不得成功', async () => {
+  for (const mode of ['0', 'missing']) {
+    const out = mkdtempSync(join(tmpdir(), `mp-checks-evaluated-${mode}-`));
+    const m = startMcp(out, { FAKE_MATLAB_CHECKS_EVALUATED: mode });
+    try {
+      await m.rpc('initialize', {});
+      const response = await m.rpc('tools/call', {
+        name: 'matlab_simulate',
+        arguments: { code: 'result = 14;', outputs: ['result'], checks: [{ expression: 'result == 14' }], confirm: true },
+      });
+      const payload = response.result.structuredContent;
+      assert.equal(payload.error, 'unexpected-result', mode);
+      assert.equal(payload.checksEvaluated, false, mode);
+    } finally {
+      await m.close();
+    }
+  }
 });

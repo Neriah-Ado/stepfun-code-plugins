@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.2.0-blue" alt="Version 1.2.0">
-  <a href="https://github.com/Neriah-Ado/stepfun-code-plugins/releases"><img src="https://img.shields.io/github/v/release/Neriah-Ado/stepfun-code-plugins?label=release" alt="Release"></a>
+  <img src="https://img.shields.io/badge/version-1.2.1-blue" alt="Version 1.2.1">
+  <a href="https://github.com/Neriah-Ado/stepfun-code-plugins/releases/tag/step-matlab-plot-v1.2.1"><img src="https://img.shields.io/badge/release-1.2.1-blue" alt="Release"></a>
   <img src="https://img.shields.io/badge/MATLAB-R2019a%2B-orange" alt="MATLAB R2019a+">
   <img src="https://img.shields.io/badge/Node.js-18%2B-green" alt="Node.js 18+">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
@@ -30,7 +30,7 @@ Step MATLAB Plot 把结构化图表规格编译为 MATLAB 脚本，通过本机 
 ## 环境要求
 
 - MATLAB R2019a 或更新版本。
-- Node.js 18 或更新版本；运行测试脚本需要 Node.js 20.11+。
+- Node.js 18 或更新版本。
 - MATLAB 已加入 `PATH`，或通过 `MATLAB_MATE_BIN` / `MATLAB_MATE_ROOT` 指定。
 - macOS 会自动发现 `/Applications/MATLAB_R*.app`；多版本并存时选择版本号最高者。
 
@@ -87,8 +87,9 @@ Agent 会生成 MATLAB 脚本、输出变量和断言，并调用 `matlab_simula
 - `outputs`：采集到的 MATLAB 变量；
 - `checks`：每条断言的 `passed` 状态；
 - `allChecksPassed`：全部断言是否通过；
+- `checksEvaluated`：断言是否已执行；预检、运行或输出采集失败时为 `false`；
 - `phase`：`completed`、`preflight`、`runtime`、`output` 或 `validation`；
-- SHA-256、Code Analyzer 诊断和截断后的 MATLAB 输出。
+- SHA-256、Code Analyzer 诊断、`outputTruncated` 和截断后的 MATLAB 输出。
 
 断言失败或运行异常时，Agent 可根据结构化诊断修复脚本并重新仿真，最多 3 轮；每轮执行仍需 `confirm: true`。完整示例见 [`examples/simulation-demo.m`](examples/simulation-demo.m)。
 
@@ -106,6 +107,8 @@ Agent 会生成 MATLAB 脚本、输出变量和断言，并调用 `matlab_simula
 | `matlab_figure_ls` | 列出输出目录中的图表 |
 | `matlab_figure_read` | 读回 png/jpg/svg 图片，用于视觉验证 |
 
+`data.csv` / `data.json` 仅用于消费 `yData` 的 12 类图形；`errorbar`、`boxplot`、`surf`、`heatmap` 请使用内联数据，避免文件模式缺少 `err`、`groups` 或 `z`。
+
 ## 配置
 
 | 环境变量 | 默认值 | 作用 |
@@ -116,6 +119,8 @@ Agent 会生成 MATLAB 脚本、输出变量和断言，并调用 `matlab_simula
 | `MATLAB_MATE_SESSION` | `auto` | `auto` 会话优先；`always` 强制会话；`never` 一次性执行 |
 | `MATLAB_MATE_SESSION_IDLE_MS` | `300000` | 会话空闲回收时间，默认 5 分钟 |
 | `MATLAB_MATE_FAKE` | — | 无 MATLAB 环境下的测试缝 |
+
+清单声明 `tool_timeout_sec: 660`，覆盖插件最长 600 秒的执行超时，并为结果返回预留时间。
 
 图表、用户程序、仿真脚本、生成脚本和会话文件分别写入 `figures/`、`figures/programs/`、`figures/simulations/`、`figures/.scripts/` 与 `figures/.session/`。
 
@@ -165,6 +170,7 @@ step-matlab-plot/
 
 - Code Analyzer 只能发现可静态诊断的问题，不能保证任意脚本逻辑正确；仿真断言也只覆盖显式声明的条件。
 - 仿真输出仅支持可 JSON 化且有限的数据类型；复杂对象需先在脚本内转换为数值、字符、cell 或结构体。
+- 程序和仿真的 MATLAB 输出在写入 RESULT 前保留尾部 200000 字符；完整结果超过 7500000 字节时返回明确的 `output`/`runtime` 诊断。
 - 无桌面环境可能无法打开图形窗口；插件仍可导出图片文件。
 - 会话 daemon 以文件队列通信，同一输出目录同一时刻应只运行一个 server 实例。
 - 含中文的 SVG 可能将文字转为路径；需要可搜索文本时请导出 PDF。

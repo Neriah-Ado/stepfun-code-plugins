@@ -78,7 +78,8 @@ test('resolveDataFile：不存在/非文件/超限均拒绝', () => {
 
 test('resolveOutDir：相对路径拒绝，缺省回落', () => {
   assert.equal(resolveOutDir({ MATLAB_MATE_OUTDIR: 'rel/dir' }, '/fallback').ok, false);
-  assert.equal(resolveOutDir({ MATLAB_MATE_OUTDIR: 'D:\\abs' }, '/fallback').value, 'D:\\abs');
+  const absolute = process.platform === 'win32' ? 'D:\\abs' : '/tmp/abs';
+  assert.equal(resolveOutDir({ MATLAB_MATE_OUTDIR: absolute }, '/fallback').value, absolute);
   assert.equal(resolveOutDir({}, '/fallback').value, '/fallback');
 });
 
@@ -575,7 +576,8 @@ test('回归：Windows 保留设备名与 OUTDIR 校验', () => {
   assert.equal(buildPlotScript({ type: 'line', name: 'console', data: { y: [1] } }, OUT).ok, true);
   assert.equal(resolveOutDir({ MATLAB_MATE_OUTDIR: 'C:/a\nb' }, '/fb').ok, false);
   assert.equal(resolveOutDir({ MATLAB_MATE_OUTDIR: 42 }, '/fb').value, '/fb'); // 非字符串回落
-  assert.equal(resolveOutDir({ MATLAB_MATE_OUTDIR: 'D:/ok' }, '/fb').value, 'D:/ok');
+  const absolute = process.platform === 'win32' ? 'D:/ok' : '/tmp/ok';
+  assert.equal(resolveOutDir({ MATLAB_MATE_OUTDIR: absolute }, '/fb').value, absolute);
 });
 
 test('回归：writeScript 的替换串语义（$& 不被吞）', () => {
